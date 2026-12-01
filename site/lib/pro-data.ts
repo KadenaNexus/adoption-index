@@ -57,12 +57,12 @@ export function parseBreakdown(payload: unknown, protocolCount: number | null = 
       const spec = m && list.find(s => s.id === m.id);
       if (!m || !spec || byId.has(spec.id) || !['average', 'count', 'window'].includes(String(m.kind)) || !finite(m.rawValue) || m.rawValue < 0
         || !finite(m.baselineValue) || m.baselineValue <= 0 || !finite(m.ratio) || m.ratio < 0 || !finite(m.index) || m.index < 0
-        || !finite(m.contribution) || !finite(m.observedBaselineDailyMean) || m.observedBaselineDailyMean < 0 || !['observed', 'minimum'].includes(String(m.baselineRule))
+        || !(finite(m.contribution) || (spec.weight === 0 && m.contribution === undefined)) || !finite(m.observedBaselineDailyMean) || m.observedBaselineDailyMean < 0 || !['observed', 'minimum'].includes(String(m.baselineRule))
         || !Number.isInteger(m.windowDays) || m.weight !== spec.weight) return null;
       const percent = record(m.weekOverWeek)?.percent;
       byId.set(spec.id, { id: spec.id, kind: m.kind as ProMetric['kind'], value: m.rawValue, windowDays: Number(m.windowDays), baselineValue: m.baselineValue,
         baselineRule: m.baselineRule as ProMetric['baselineRule'], observedBaselineDailyMean: m.observedBaselineDailyMean, ratio: m.ratio, index: m.index,
-        weight: spec.weight, contribution: m.contribution, weekOverWeek: finite(percent) ? percent : null });
+        weight: spec.weight, contribution: finite(m.contribution) ? m.contribution : 0, weekOverWeek: finite(percent) ? percent : null });
     }
     if (byId.size !== list.length) return null;
     return list.map(s => byId.get(s.id)!);
