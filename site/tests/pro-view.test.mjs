@@ -273,3 +273,28 @@ test('the TVL card leads with KDA, like its bar and baseline, with the dollar fi
   assert.match(tvl, /`\$\{window\} avg`, `baseline \$\{formatKda\(metric\.baselineValue\)\}`/, 'the caption no longer repeats the KDA figure');
   assert.match(view, /\{d\.approx && <p className="metric-approx" title=\{d\.approx\.title\}>\{d\.approx\.text\}<\/p>\}/);
 });
+
+test('a v2 breakdown and history exactly as the backend builds them parse (developer activity carries no contribution)', async () => {
+  const { calculateSeries } = await import('../../backend/src/scoring.mjs');
+  const { addDays, COLLECTION_START } = await import('../../backend/src/window.mjs');
+  const coverage = { addresses: true, contracts: true, tvl: true, hashrate: true, commits: true, accounts: true, returning: true };
+  const rows = Array.from({ length: 60 }, (_, i) => ({ day: addDays(COLLECTION_START, i), addresses: 200, contracts: 1, tvlKda: 1000, tvlUsd: 10, kdaUsd: 0.01, hashratePh: 10, commits: 2,
+    registryVersion: 'fixture', coverage, activeAccounts: 100, excludedAccounts: i === 59 ? 12 : 0, returningAccounts: i < 13 ? null : 80, hubs: i === 59 ? [{ account: 'k:sweep', accounts: 885 }] : [] }));
+  const series = calculateSeries(rows, { throughDay: rows.at(-1).day }), latest = series.at(-1), prior = series.at(-8);
+  assert.equal(latest.display.commits.contribution, undefined, 'stored v2 snapshots have no contribution for developer activity');
+  // Same shape as backend/src/server.mjs GET /metrics/breakdown and /index/history.
+  const wow = () => ({ absolute: 0, percent: 0 });
+  const breakdownPayload = { ...meta, date: latest.day, score: latest.score, windowDays: latest.windowDays, kdaUsd: latest.kdaUsd, tvlUsd: latest.tvlUsd,
+    metrics: Object.entries(latest.components).map(([id, c]) => ({ id, ...c, weekOverWeek: wow() })),
+    display: Object.entries(latest.display).map(([id, c]) => ({ id, ...c, weekOverWeek: wow(prior) })), filter: latest.filter };
+  const parsed = parseBreakdown(breakdownPayload);
+  assert.ok(parsed, 'the v2 breakdown parses');
+  assert.deepEqual(parsed.metrics.map(m => m.id), ['accounts', 'returning', 'tvl', 'contracts', 'hashrate']);
+  assert.deepEqual(parsed.display.map(m => [m.id, m.weight, m.contribution]), [['commits', 0, 0]]);
+  assert.deepEqual(parsed.filter, { excludedAccounts: 12, hubs: [{ account: 'k:sweep', accounts: 885 }] });
+  // A weighted input still needs its contribution.
+  assert.equal(parseBreakdown({ ...breakdownPayload, metrics: breakdownPayload.metrics.map(m => m.id === 'tvl' ? { ...m, contribution: undefined } : m) }), null);
+  const historyPayload = { ...meta, baselineLevel: 50, range: 'all', fromDay: series[0].day, throughDay: latest.day,
+    series: series.map(p => ({ date: p.day, score: p.score, windowDays: p.windowDays, startupWindow: p.startupWindow })) };
+  assert.equal(parseHistory(historyPayload)?.series.length, series.length);
+});
