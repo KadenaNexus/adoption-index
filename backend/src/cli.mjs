@@ -139,6 +139,12 @@ try{
   const independent=independentDay(data,day),stored=(await db.query('SELECT score,payload FROM index_snapshots WHERE day=$1',[day])).rows[0];
   const report={day,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent',methodVersion:METHOD_VERSION,normalization:NORMALIZATION,components:independent.components,calculated:independent.composite,stored:stored?Number(stored.score):null,rawSeriesSha256:evidenceDigest(data),snapshotSha256:stored?evidenceDigest(stored.payload):null,passed:!!stored&&stored.payload.methodVersion===METHOD_VERSION&&stored.payload.baselineDay===window.fromDay&&independent.composite===Number(stored.score)};
   await saveEvidence(db,'manual-score-reproduction',report,day);log(report);if(!report.passed)process.exitCode=2;
+ }else if(command==='backtest-export'){
+  // Read-only: counts for the private v1/v2 backtest (backtest.mjs, tools/backtest-v2.mjs). Writes one CSV file.
+  const {backtestRows,backtestCsv}=await import('./backtest.mjs');
+  const rows=await backtestRows(db),file=resolve(option('file','data/backtest-v2.csv'));
+  await mkdir(resolve(file,'..'),{recursive:true});await writeFile(file,backtestCsv(rows));
+  log({file,days:rows.length,fromDay:rows[0]?.day??null,throughDay:rows.at(-1)?.day??null});
  }else if(command==='report'){
   // Read-only report from stored, verified data: one day's raw values and sub-scores,
   // TVL by protocol, the 7-day new-module list and the fixed baselines. No network access.
@@ -166,6 +172,6 @@ try{
   await writeFile(resolve(dir,'day-report.json'),JSON.stringify({day,methodVersion:METHOD_VERSION,calculation,tvl:{registryVersion:registry.version,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,protocols},newModules:{fromDay:weekFrom,throughDay:day,counted,modules}},null,2)+'\n');
   await writeFile(resolve(dir,'day-report.md'),md);
   log({day,directory:dir,index:calculation.composite,protocols:protocols.length,newModules:modules.length,counted});
- }else throw new Error('Commands: migrate, migrate-tvl, migrate-contracts, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
+ }else throw new Error('Commands: migrate, migrate-tvl, migrate-contracts, backtest-export, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
 }catch(error){if(error.name!=='AbortError'){log({error:error.name,message:error.message,code:error.code,details:error.details});process.exitCode=1}}
 finally{await db.end()}
