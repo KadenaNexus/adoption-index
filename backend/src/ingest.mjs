@@ -5,6 +5,7 @@ import { assertAccountExtractionReady } from './account-extraction.mjs';
 import { artifactStatus, assertModuleArtifactPolicyCurrent, applyReviewedModuleDecisions } from './module-policy.mjs';
 export { artifactStatus } from './module-policy.mjs';
 import { FORK_HEIGHT, METHOD_VERSION } from './scoring.mjs';
+import { newContractsByDay } from './contracts.mjs';
 import { addDays, completedDay, windowFor, COLLECTION_START, INITIAL_HISTORY_DAYS } from './window.mjs';
 export const REPLAY_TAIL_BLOCKS = 500;
 import * as chainweb from './chainweb.mjs';
@@ -291,9 +292,11 @@ export async function dailyChainMetrics(db, throughDay = completedDay()) {
       !Number.isFinite(new Date(c.block_time).getTime()) || new Date(c.block_time).getTime() < cutoffTime || String(c.coverage_start).slice(0, 10) !== window.fromDay)) throw new Error('All 20 chains must cover the complete collection history and be indexed beyond the final UTC boundary');
   await applyReviewedModuleDecisions(db);
   await assertModuleArtifactPolicyCurrent(db, window.cutoff);
-  const [accounts, contracts, stats] = await Promise.all([
+  const [accounts, contracts, upgrades, stats] = await Promise.all([
     db.query('SELECT day::text,count(*)::int AS n FROM daily_accounts WHERE day >= $1 AND day <= $2 GROUP BY day', [window.fromDay, throughDay]),
-    db.query("SELECT (block_time AT TIME ZONE 'UTC')::date::text AS day,count(*) FILTER(WHERE kind='new' AND artifact_status='included')::int AS n,count(*) FILTER(WHERE kind='upgrade')::int AS upgrades FROM module_deployments WHERE block_time>=$1 AND block_time<$2 GROUP BY 1", [window.startTime, window.cutoff]),
+    // One contract per module name across all chains (contracts.mjs).
+    newContractsByDay(db, window.startTime, window.cutoff),
+    db.query("SELECT (block_time AT TIME ZONE 'UTC')::date::text AS day,count(*)::int AS n FROM module_deployments WHERE kind='upgrade' AND block_time>=$1 AND block_time<$2 GROUP BY 1", [window.startTime, window.cutoff]),
     // Include the first next-day block: its persisted contiguous coverage closes
     // the final UTC boundary even when a chain had no blocks on the last day.
     db.query('SELECT day::text,chain,work::text,block_count::text,first_height::text,last_height::text,first_parent,first_creation_time::text,last_header FROM daily_chain_stats WHERE day>=$1 ORDER BY chain,day', [window.fromDay]),
@@ -301,7 +304,8 @@ export async function dailyChainMetrics(db, throughDay = completedDay()) {
   const map = new Map();
   for (let day = window.fromDay; day <= throughDay; day = addDays(day, 1)) map.set(day, { day, addresses: 0, contracts: 0, upgrades: 0, hashratePh: 0, headers: {} });
   for (const r of accounts.rows) if (map.has(r.day)) map.get(r.day).addresses = r.n;
-  for (const r of contracts.rows) if (map.has(r.day)) Object.assign(map.get(r.day), { contracts: r.n, upgrades: r.upgrades });
+  for (const r of contracts) if (map.has(r.day)) map.get(r.day).contracts = r.n;
+  for (const r of upgrades.rows) if (map.has(r.day)) map.get(r.day).upgrades = r.n;
   const latest = new Map(checkpoints.map(c => {
     const h = chainweb.validateHeader(c.baseline_header, c.chain);
     if (h.creationTime >= Date.parse(window.startTime) * 1000) throw new Error('Invalid collection boundary header');

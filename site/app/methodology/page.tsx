@@ -48,7 +48,7 @@ export default async function Methodology() {
         <ReportLink indicator="addresses"/>
       </div>
       <div><h3><span>02</span> New contracts <b>25%</b></h3>
-        <p>Unique new Pact modules over seven days. Identity includes the chain, namespace and module name. Upgrades and redeployments are stored separately; failed transactions and identified test artifacts are excluded.</p>
+        <p>Unique new Pact modules over seven days. A contract is one namespace and module name: deploying the same module to several chains counts once, on the day of its first deployment. Upgrades and redeployments are stored separately; failed transactions and identified test artifacts are excluded.</p>
         <p className="caveat">A module inventory immediately before collection began distinguishes existing modules from new ones; older transaction history is not collected. Unresolved identities and unreviewed test candidates prevent the affected data from being published.</p>
         <ReportLink indicator="contracts"/>
       </div>
@@ -77,10 +77,13 @@ export default async function Methodology() {
     <section id="publication"><h2>When a score is published</h2><ol>
       <li>Collection begins with 90 completed UTC days, starting 29 June 2026. The current partial day is excluded.</li>
       <li>Daily summaries are retained permanently. Raw block payloads may be discarded after validated summaries and supporting evidence have been stored.</li>
-      <li>The daily job starts at 00:00 UTC, waits for finality and publishes the previous completed day after all five inputs pass coverage checks. Earlier days are never recalculated.</li>
+      <li>The daily job starts at 00:00 UTC, waits for finality and publishes the previous completed day after all five inputs pass coverage checks. Earlier days are recalculated only by a recorded correction, listed below, and the replaced scores are archived.</li>
       <li>Canonical records since collection began, precise TVL state boundaries and bounded source pagination are checked before computing the index.</li>
       <li>If an update fails, the last verified score retains its date and is marked stale.</li>
-    </ol><p className="callout">Collection began 29 June 2026; earlier history not yet included. This is the configured first observation date. No score is published until initial collection is verified and the required checks pass.</p></section>
+    </ol>
+      <h3 id="corrections">Corrections</h3>
+      <p><b>1 December 2026: new contracts counted once across chains.</b> On 30 November one project deployed the same library of contracts to all 20 chains. Counting each chain separately turned one deployment into 443 new contracts and moved the 30 November reading from about 66 to 836. A module deployed to several chains is now one contract, and every published day was recounted under this rule. The replaced scores are kept in the archive.</p>
+    <p className="callout">Collection began 29 June 2026; earlier history not yet included. This is the configured first observation date. No score is published until initial collection is verified and the required checks pass.</p></section>
     <Link className="text-link" href="/"><ArrowLeft size={14}/> Back to today’s index</Link>
   </article></PageShell>;
 }

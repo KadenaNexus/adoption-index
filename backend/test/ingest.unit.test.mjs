@@ -214,6 +214,7 @@ function dailyDatabase({ checkpoints, pending = 0, unresolved = 0, stats, accoun
       return { rows: deployments ?? Array.from({length:pending}, (_,i)=>({chain:1,name:`free.test-held-${i}`,artifact_status:'review',policy_version:'old'})) };
     }
     if (sql.includes('FROM daily_accounts')) return { rows: accounts };
+    if (sql.includes("kind='upgrade'")) return { rows: contracts.map(({ day, upgrades = 0 }) => ({ day, n: upgrades })) };
     if (sql.includes('FROM module_deployments')) return { rows: contracts };
     if (sql.includes('FROM daily_chain_stats')) return { rows: stats ?? allStats };
     assert.fail('Unexpected aggregate SQL: ' + sql);

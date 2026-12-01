@@ -9,6 +9,8 @@ import {calculateSeries,METHOD_VERSION,completedDay,addDays} from './scoring.mjs
 import {windowFor,INITIAL_HISTORY_DAYS,COLLECTION_START,GITHUB_OBSERVATION_VERSION} from './window.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {pruneSourceCaches} from './source-cache.mjs';
+import {newContractsByDay} from './contracts.mjs';
+import {migrateContractRule} from './contracts-migration.mjs';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 
@@ -71,9 +73,7 @@ export async function publishIndex(db,rows,{throughDay=completedDay()}={}){
   await assertModuleArtifactPolicyCurrent(tx,window.cutoff);
   // Reconciliation may have completed after aggregation. Even if every stored
   // classification now agrees, previously computed contract counts are stale.
-  const contracts=(await tx.query(`SELECT (block_time AT TIME ZONE 'UTC')::date::text AS day,count(*)::int AS n
-   FROM module_deployments WHERE kind='new' AND artifact_status='included' AND block_time>=$1 AND block_time<$2 GROUP BY 1`,
-   [window.startTime,window.cutoff])).rows;
+  const contracts=await newContractsByDay(tx,window.startTime,window.cutoff);
   const currentContracts=new Map(contracts.map(row=>[row.day,row.n]));
   const changed=rows.filter(row=>row.contracts!==(currentContracts.get(row.day)??0));
   if(changed.length)throw Object.assign(new Error('Module contract counts changed before publication; recompute history'),
@@ -163,6 +163,9 @@ export async function collectMetricRows(db,{throughDay=completedDay(),tvlCollect
 }
 export async function computeIndex(db,options={}){
  const rows=await collectMetricRows(db,options);
+ // A one-time, recorded correction when the contract counting rule changes; a no-op once applied. It reuses the
+ // rows just collected, and callers already hold the publication-job lock (runJob), so it does not take it again.
+ if(options.applyCorrections!==false)await migrateContractRule(db,{lockHeld:true,onProgress:options.onProgress,collect:async(_db,{throughDay})=>rows.filter(row=>row.day<=throughDay)});
  return publishIndex(db,rows,{throughDay:options.throughDay??completedDay()});
 }
 export async function runJob(db,{kind='backfill',trigger='manual',maxBlocks=2000,throughDay=completedDay(),githubOptions={},onProgress=()=>{},indexer=indexBlocks,compute=computeIndex,boundaryWaitMs=kind==='daily'?90*60000:0,signal}={}){

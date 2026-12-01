@@ -10,6 +10,8 @@ import {acceptanceReport,evidenceDigest} from './acceptance.mjs';
 import {completedDay,addDays,METHOD_VERSION} from './scoring.mjs';
 import {writeStagedReview,stagedReport,stagedMarkdown,independentDay} from './staging.mjs';
 import {loadRegistry} from './tvl.mjs';
+import {countedDeploymentKeys} from './contracts.mjs';
+import {migrateContractRule} from './contracts-migration.mjs';
 import {windowFor,INITIAL_HISTORY_DAYS,COLLECTION_START,GITHUB_OBSERVATION_VERSION,BASELINE_THROUGH,NORMALIZATION,validateDay} from './window.mjs';
 
 const [command,...args]=process.argv.slice(2);
@@ -33,6 +35,11 @@ try{
   const {migrateTvlRegistry}=await import('./tvl-migration.mjs');
   log(await migrateTvlRegistry(db,{from:option('from'),onProgress:log}));
  }
+ else if(command==='migrate-contracts'){
+  // Recounts published history with one contract per module name across chains (contracts-migration.mjs). Runs
+  // automatically when kce-daily starts and before each daily publication; this command runs it on demand.
+  log(await migrateContractRule(db,{onProgress:log}));
+ }
  else if(command==='backfill-worker'){
   const deadline=Date.now()+numberOption('max-hours',4)*3600000,maxBlocks=numberOption('max-blocks',6000000),chunk=numberOption('chunk-blocks',20000);
   let indexed=0,failures=0,complete=false;
@@ -52,6 +59,9 @@ try{
  }else if(command==='scheduler'){
   // The 00:00 UTC run, plus retries and a catch-up after a restart (scheduler.mjs).
   const {runScheduler}=await import('./scheduler.mjs');
+  // Apply a pending contract-rule correction right after a deploy instead of waiting for the next midnight run.
+  try{log({event:'contract_rule_check',...await migrateContractRule(db,{onProgress:log})})}
+  catch(error){log({event:'contract_rule_check_failed',message:error.message,code:error.code})}
   await runScheduler({log,signal:stop.signal,
    latestPublishedDay:async()=>(await db.query('SELECT max(day)::text AS day FROM index_snapshots')).rows[0]?.day??null,
    runDaily:()=>runJob(db,{kind:'daily',trigger:'scheduler',maxBlocks:120000,throughDay:completedDay(),onProgress:log,signal:stop.signal})});
@@ -143,6 +153,8 @@ try{
   const names=new Map(registry.protocols.map(p=>[p.id,p.name]));
   const protocols=tvl.protocols.map(p=>({id:p.id,name:names.get(p.id)??p.id,chain:String(p.chain),tvlKda:p.tvlKda,approxUsd:p.tvlKda*tvl.kdaUsd,share:tvl.tvlKda>0?p.tvlKda/tvl.tvlKda:0})).sort((a,b)=>b.tvlKda-a.tvlKda);
   const weekFrom=addDays(day,-6),modules=(await db.query("SELECT chain,name,height::text AS height,request_key,block_time,artifact_status FROM module_deployments WHERE kind='new' AND block_time>=$1 AND block_time<$2 ORDER BY block_time,chain,name",[weekFrom+'T00:00:00Z',addDays(day,1)+'T00:00:00Z'])).rows.map(m=>({chain:m.chain,name:m.name,height:m.height,requestKey:m.request_key,blockTime:new Date(m.block_time).toISOString(),status:m.artifact_status}));
+  const countedKeys=await countedDeploymentKeys(db,weekFrom+'T00:00:00Z',addDays(day,1)+'T00:00:00Z');
+  for(const m of modules)if(m.status==='included'&&!countedKeys.has(`${m.chain}:${m.requestKey}:${m.name}`))m.status='same module on another chain';
   const counted=modules.filter(m=>m.status==='included').length,contracts=calculation.components.find(c=>c.id==='contracts');
   if(contracts.windowDays===7&&counted!==contracts.currentValue)throw new Error('The new-module list does not match the 7-day contracts count');
   const fmt=v=>Number.isInteger(v)?v.toLocaleString('en-US'):Number(v.toFixed(2)).toLocaleString('en-US');
@@ -154,6 +166,6 @@ try{
   await writeFile(resolve(dir,'day-report.json'),JSON.stringify({day,methodVersion:METHOD_VERSION,calculation,tvl:{registryVersion:registry.version,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,protocols},newModules:{fromDay:weekFrom,throughDay:day,counted,modules}},null,2)+'\n');
   await writeFile(resolve(dir,'day-report.md'),md);
   log({day,directory:dir,index:calculation.composite,protocols:protocols.length,newModules:modules.length,counted});
- }else throw new Error('Commands: migrate, migrate-tvl, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
+ }else throw new Error('Commands: migrate, migrate-tvl, migrate-contracts, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
 }catch(error){if(error.name!=='AbortError'){log({error:error.name,message:error.message,code:error.code,details:error.details});process.exitCode=1}}
 finally{await db.end()}
