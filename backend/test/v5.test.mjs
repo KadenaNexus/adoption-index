@@ -64,14 +64,17 @@ test('the v4 to v5 switch waits for account roles, changes only the account inpu
  const before=(await db.query('SELECT payload FROM index_snapshots ORDER BY day')).rows.map(r=>r.payload);
  assert.equal(before.length,window.days);assert.ok(before.every(p=>p.methodVersion===PREVIOUS_METHOD_VERSION));
  const v5=v4.map((r,i)=>({...r,...v5Fields(i),coverage:{...coverage,accounts:true,returning:true}}));
+ // Test files run in parallel against one database and advisory locks are database-wide, so this test
+ // does not take the shared publication lock (the contracts test covers the lock itself).
+ const lockHeld=true;
  let collections=0;const collect=async(_db,{throughDay})=>{collections++;assert.equal(throughDay,window.throughDay);return v5};
  // Before every chain's roles are rebuilt nothing happens and v4 keeps being published.
- assert.equal((await migrateToV5(db,{collect})).pending,true);assert.equal(collections,0);
+ assert.equal((await migrateToV5(db,{collect,lockHeld})).pending,true);assert.equal(collections,0);
  for(let chain=0;chain<20;chain++)await db.query("INSERT INTO account_roles_state(chain,version,through_height,through_hash) VALUES($1,'account-roles-v1',1,'h')",[chain]);
  // A v4 input that differs stops the switch.
- await assert.rejects(migrateToV5(db,{collect:async()=>v5.map((r,i)=>i===50?{...r,tvlKda:1}:r)}),error=>error.code==='V4_HISTORY_CHANGED'&&error.details.day===v5[50].day);
+ await assert.rejects(migrateToV5(db,{lockHeld,collect:async()=>v5.map((r,i)=>i===50?{...r,tvlKda:1}:r)}),error=>error.code==='V4_HISTORY_CHANGED'&&error.details.day===v5[50].day);
  assert.equal((await db.query('SELECT method_version FROM collection_state')).rows[0].method_version,PREVIOUS_METHOD_VERSION);
- const result=await migrateToV5(db,{collect});
+ const result=await migrateToV5(db,{collect,lockHeld});
  assert.equal(result.switched,true);assert.equal(result.firstScoredDay,RETURNING_FROM);assert.equal(result.days,window.days-13);assert.equal(result.archivedScores,window.days);
  assert.equal((await db.query('SELECT method_version FROM collection_state')).rows[0].method_version,METHOD_VERSION);
  const after=(await db.query('SELECT payload FROM index_snapshots ORDER BY day')).rows.map(r=>r.payload);
@@ -80,7 +83,7 @@ test('the v4 to v5 switch waits for account roles, changes only the account inpu
  const archived=(await db.query('SELECT payload FROM index_snapshot_archive WHERE method_version=$1 ORDER BY day',[PREVIOUS_METHOD_VERSION])).rows.map(r=>r.payload);
  assert.equal(evidenceDigest(archived),evidenceDigest(before),'v4 scores are archived, not discarded');
  assert.deepEqual((await db.query('SELECT from_version,to_version FROM method_migrations')).rows,[{from_version:PREVIOUS_METHOD_VERSION,to_version:METHOD_VERSION}]);
- assert.equal((await migrateToV5(db,{collect})).alreadyCurrent,true);assert.equal(collections,1);
+ assert.equal((await migrateToV5(db,{collect,lockHeld})).alreadyCurrent,true);assert.equal(collections,1);
  // Publication continues on v5: the same history is accepted unchanged, the next day appends.
  await publishIndex(db,v5,{throughDay:window.throughDay});
  // The API serves v5 with the filter details and developer activity, and the CSV uses the v5 columns.
