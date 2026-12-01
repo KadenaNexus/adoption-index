@@ -40,5 +40,5 @@ test('the backtest export counts accounts once across chains and measures return
  assert.equal(typeof out[0].published_score,'number');
  const csv=backtestCsv(out).split('\n');
  assert.equal(csv[0],BACKTEST_COLUMNS.join(','));assert.equal(csv.length,window.days+2);
- assert.match(csv[1],/^[0-9-]+,[0-9.]+,3,0,1000,10,0.01,10,2,2,,,,$/);
+ assert.match(csv[1],/^[0-9-]+,[0-9.]+,3,0,1000,10,0.01,10,2,2,,,,,,,,,,$/);
 });

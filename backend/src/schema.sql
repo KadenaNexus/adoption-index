@@ -164,3 +164,15 @@ CREATE TABLE IF NOT EXISTS data_reports(id bigserial PRIMARY KEY, indicator text
 CREATE INDEX IF NOT EXISTS data_reports_by_time ON data_reports(created_at);
 CREATE INDEX IF NOT EXISTS data_reports_by_ip ON data_reports(ip_hash,created_at) WHERE ip_hash IS NOT NULL;
 INSERT INTO schema_migrations(version) VALUES(8) ON CONFLICT DO NOTHING;
+
+-- v9: account roles for the v2 activity filter (account-roles.mjs). For each day and chain: who each account
+-- transferred with (both directions; miner gas payments left out) and which accounts acted on their own (a sender that
+-- transferred with nobody in that transaction). Written live by the indexer and, for history, by the one-time rebuild,
+-- which must reproduce daily_accounts exactly for every day and chain it covers.
+CREATE TABLE IF NOT EXISTS daily_account_links(day date NOT NULL, chain integer NOT NULL CHECK(chain BETWEEN 0 AND 19), account text NOT NULL CHECK(length(account)>0), counterparty text NOT NULL CHECK(length(counterparty)>0), PRIMARY KEY(day,chain,account,counterparty));
+CREATE INDEX IF NOT EXISTS daily_account_links_by_counterparty ON daily_account_links(day,counterparty);
+CREATE TABLE IF NOT EXISTS daily_account_own(day date NOT NULL, chain integer NOT NULL CHECK(chain BETWEEN 0 AND 19), account text NOT NULL CHECK(length(account)>0), PRIMARY KEY(day,chain,account));
+-- One row per chain once the rebuild has covered every indexed block up to through_height; later blocks are recorded live.
+CREATE TABLE IF NOT EXISTS account_roles_state(chain integer PRIMARY KEY CHECK(chain BETWEEN 0 AND 19), version text NOT NULL, through_height bigint NOT NULL, through_hash text NOT NULL, rebuilt_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS account_roles_progress(day date NOT NULL, chain integer NOT NULL CHECK(chain BETWEEN 0 AND 19), version text NOT NULL, first_height bigint NOT NULL, last_height bigint NOT NULL, accounts integer NOT NULL, links integer NOT NULL, own integer NOT NULL, completed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(day,chain));
+INSERT INTO schema_migrations(version) VALUES(9) ON CONFLICT DO NOTHING;

@@ -6,6 +6,7 @@ import { artifactStatus, assertModuleArtifactPolicyCurrent, applyReviewedModuleD
 export { artifactStatus } from './module-policy.mjs';
 import { FORK_HEIGHT, METHOD_VERSION } from './scoring.mjs';
 import { newContractsByDay } from './contracts.mjs';
+import { newRoles, addRoles, insertRoles } from './account-roles.mjs';
 import { addDays, completedDay, windowFor, COLLECTION_START, INITIAL_HISTORY_DAYS } from './window.mjs';
 export const REPLAY_TAIL_BLOCKS = 500;
 import * as chainweb from './chainweb.mjs';
@@ -38,10 +39,11 @@ export async function saveEvidence(db, source, payload, day = null) {
 
 /** Module ordering is significant: classifications are provisional whenever an
  * unresolved declaration exists. The caller owns one atomic canonical batch. */
-async function persistBlockTx(tx, block, policy, accounts) {
+async function persistBlockTx(tx, block, policy, accounts, roles) {
   const h = block.header, chain = Number(h.chainId), day = block.blockTime.slice(0, 10);
   for (const [transactionIndex, item] of block.transactions.entries()) {
     if (item.index != null && item.index !== transactionIndex) throw new Error('Invalid decoded transaction index');
+    if (roles) addRoles(roles, day, chain, item.roles);
     // Included failed gas payers and actual all-token TRANSFER participants are
     // supplied by the verified decoder; coinbase is never in this collection.
     for (const account of item.participants) {
@@ -109,11 +111,12 @@ export async function persistBlocks(db, blocks, policy) {
     const remaining = blocks.slice(prefix.length);
     if (!remaining.length) return 0;
     if (remaining[0].header.height !== Number(checkpoint.height) + 1 || remaining[0].header.parent !== checkpoint.hash || Date.parse(remaining[0].blockTime) < Date.parse(checkpoint.block_time)) throw new Error('Block gap or canonical parent mismatch');
-    const accounts = new Map(), rows = [];
-    for (const block of remaining) rows.push(await persistBlockTx(tx, block, policy, accounts));
+    const accounts = new Map(), rows = [], roles = newRoles();
+    for (const block of remaining) rows.push(await persistBlockTx(tx, block, policy, accounts, roles));
     if (accounts.size) await tx.query(`INSERT INTO daily_accounts(day,chain,account)
       SELECT day,chain,account FROM jsonb_to_recordset($1::jsonb) AS a(day date,chain integer,account text)
       ON CONFLICT DO NOTHING`, [JSON.stringify([...accounts.values()])]);
+    await insertRoles(tx, roles);
     // Original integer microseconds survive JSON/PostgreSQL exactly. Date is
     // intentionally used only for grouping into calendar days, never Pact pinning.
     await tx.query(`INSERT INTO blocks(chain,height,hash,parent,block_time,creation_time,payload_hash,work,transaction_count,source_digest)

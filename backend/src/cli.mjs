@@ -35,6 +35,16 @@ try{
   const {migrateTvlRegistry}=await import('./tvl-migration.mjs');
   log(await migrateTvlRegistry(db,{from:option('from'),onProgress:log}));
  }
+ else if(command==='rebuild-account-roles'){
+  // One-time, resumable: re-reads every indexed block and records account roles for the v2 filter (account-roles.mjs).
+  const {rebuildAccountRoles}=await import('./account-roles.mjs');
+  log(await rebuildAccountRoles(db,{concurrency:numberOption('concurrency',8),onProgress:log,signal:stop.signal}));
+ }
+ else if(command==='account-roles-status'){
+  const {accountRolesReady,ACCOUNT_ROLES_VERSION}=await import('./account-roles.mjs');
+  const [progress,stats]=await Promise.all([db.query('SELECT count(*)::int AS n,min(day)::text AS from_day,max(day)::text AS through_day FROM account_roles_progress WHERE version=$1',[ACCOUNT_ROLES_VERSION]),db.query('SELECT count(*)::int AS n FROM daily_chain_stats')]);
+  log({version:ACCOUNT_ROLES_VERSION,ready:await accountRolesReady(db),rebuiltDayChains:progress.rows[0].n,ofDayChains:stats.rows[0].n,fromDay:progress.rows[0].from_day,throughDay:progress.rows[0].through_day});
+ }
  else if(command==='migrate-contracts'){
   // Recounts published history with one contract per module name across chains (contracts-migration.mjs). Runs
   // automatically when kce-daily starts and before each daily publication; this command runs it on demand.
