@@ -12,6 +12,7 @@
     "migrate-method": "node --env-file-if-exists=.env src/migrate.mjs --method",
     "migrate-tvl": "node --env-file-if-exists=.env src/cli.mjs migrate-tvl",
     "migrate-contracts": "node --env-file-if-exists=.env src/cli.mjs migrate-contracts",
+    "backtest-export": "node --env-file-if-exists=.env src/cli.mjs backtest-export",
     "backfill": "node --env-file-if-exists=.env src/cli.mjs backfill",
     "daily": "node --env-file-if-exists=.env src/cli.mjs daily",
     "test": "node --test --test-concurrency=4 test/*.test.mjs",
