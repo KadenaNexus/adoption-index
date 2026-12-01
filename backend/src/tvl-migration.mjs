@@ -2,13 +2,14 @@ import {isDeepStrictEqual} from 'node:util';
 import {transaction} from './db.mjs';
 import {evidenceDigest} from './acceptance.mjs';
 import {collectMetricRows} from './pipeline.mjs';
-import {calculateSeries,METHOD_VERSION} from './scoring.mjs';
+import {calculateSeries} from './scoring.mjs';
+import {activeMethod} from './active-method.mjs';
 import {loadRegistry} from './tvl.mjs';
 
 // The fields a TVL registry decides. Every other input of a published day must stay exactly as published.
 const TVL_FIELDS=new Set(['tvlKda','tvlUsd','kdaUsd','registryVersion']);
 const otherInputs=row=>Object.fromEntries(Object.entries(row).filter(([key])=>!TVL_FIELDS.has(key)));
-const seriesLabel=version=>`${METHOD_VERSION} with TVL registry ${version}`;
+const seriesLabel=(method,version)=>`${method} with TVL registry ${version}`;
 
 /**
  * Explicit, audited switch of published history to the current TVL registry. Every published day's TVL is collected
@@ -33,16 +34,17 @@ export async function migrateTvlRegistry(db,{from,collect=collectMetricRows,onPr
   return await transaction(db,async tx=>{
    await tx.query("SELECT pg_advisory_xact_lock(hashtext('kce-snapshot-publication'))");
    const stored=(await tx.query('SELECT day::text AS day,raw,registry_version,method_version FROM daily_metrics ORDER BY day')).rows;
-   if(stored.length!==rows.length||stored.some((row,i)=>row.day!==rows[i].day||row.registry_version!==from||row.method_version!==METHOD_VERSION))throw new Error('Published history changed during the TVL collection; run the migration again');
+   const method=await activeMethod(tx);
+   if(stored.length!==rows.length||stored.some((row,i)=>row.day!==rows[i].day||row.registry_version!==from||row.method_version!==method))throw new Error('Published history changed during the TVL collection; run the migration again');
    for(const [i,row] of stored.entries())if(!isDeepStrictEqual(otherInputs(row.raw),otherInputs(rows[i])))throw Object.assign(new Error('A TVL registry migration may change TVL only; another daily input differs from published history'),{code:'NON_TVL_HISTORY_CHANGED',details:{day:row.day}});
-   const previous=(await tx.query('SELECT day::text AS day,score,payload FROM index_snapshots ORDER BY day')).rows,snapshots=calculateSeries(rows,{throughDay});
-   for(const row of previous)await tx.query('INSERT INTO index_snapshot_archive(method_version,day,score,payload) VALUES($1,$2,$3,$4)',[seriesLabel(from),row.day,row.score,row.payload]);
+   const previous=(await tx.query('SELECT day::text AS day,score,payload FROM index_snapshots ORDER BY day')).rows,snapshots=calculateSeries(rows,{throughDay,method});
+   for(const row of previous)await tx.query('INSERT INTO index_snapshot_archive(method_version,day,score,payload) VALUES($1,$2,$3,$4)',[seriesLabel(method,from),row.day,row.score,row.payload]);
    await tx.query('DELETE FROM index_snapshots');
    for(const row of rows)await tx.query('UPDATE daily_metrics SET raw=$2,registry_version=$3,updated_at=now() WHERE day=$1',[row.day,row,registry.version]);
    for(const snapshot of snapshots)await tx.query('INSERT INTO index_snapshots(day,score,payload) VALUES($1,$2,$3)',[snapshot.day,snapshot.score,snapshot]);
    const after=(await tx.query('SELECT raw FROM daily_metrics ORDER BY day')).rows.map(row=>row.raw);
    if(evidenceDigest(after)!==evidenceDigest(rows))throw new Error('Stored daily rows differ from the recollected ones');
-   const record={from:seriesLabel(from),to:seriesLabel(registry.version),days:snapshots.length,rawSha256:evidenceDigest(rows),archivedSha256:evidenceDigest(previous.map(row=>row.payload)),snapshotsSha256:evidenceDigest(snapshots)};
+   const record={from:seriesLabel(method,from),to:seriesLabel(method,registry.version),days:snapshots.length,rawSha256:evidenceDigest(rows),archivedSha256:evidenceDigest(previous.map(row=>row.payload)),snapshotsSha256:evidenceDigest(snapshots)};
    await tx.query('INSERT INTO method_migrations(from_version,to_version,days,raw_sha256,archived_sha256,snapshots_sha256) VALUES($1,$2,$3,$4,$5,$6)',[record.from,record.to,record.days,record.rawSha256,record.archivedSha256,record.snapshotsSha256]);
    const tvl=payload=>payload?.components?.tvl,last=previous.at(-1)?.payload;
    return {...record,previousRawSha256:evidenceDigest(stored.map(row=>row.raw)),archivedScores:previous.length,fromDay:snapshots[0]?.day??null,throughDay,

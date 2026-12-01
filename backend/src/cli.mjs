@@ -7,7 +7,9 @@ import {migrate} from './migrate.mjs';
 import {indexBlocks,saveEvidence,pruneRetention,dailyChainMetrics} from './ingest.mjs';
 import {runJob,collectGithubWithWait,computeIndex,collectMetricRows,putObservation,compactTvlObservation} from './pipeline.mjs';
 import {acceptanceReport,evidenceDigest} from './acceptance.mjs';
-import {completedDay,addDays,METHOD_VERSION} from './scoring.mjs';
+import {completedDay,addDays} from './scoring.mjs';
+import {activeMethod} from './active-method.mjs';
+import {migrateToV5} from './method-v5-migration.mjs';
 import {writeStagedReview,stagedReport,stagedMarkdown,independentDay} from './staging.mjs';
 import {loadRegistry} from './tvl.mjs';
 import {countedDeploymentKeys} from './contracts.mjs';
@@ -45,6 +47,11 @@ try{
   const [progress,stats]=await Promise.all([db.query('SELECT count(*)::int AS n,min(day)::text AS from_day,max(day)::text AS through_day FROM account_roles_progress WHERE version=$1',[ACCOUNT_ROLES_VERSION]),db.query('SELECT count(*)::int AS n FROM daily_chain_stats')]);
   log({version:ACCOUNT_ROLES_VERSION,ready:await accountRolesReady(db),rebuiltDayChains:progress.rows[0].n,ofDayChains:stats.rows[0].n,fromDay:progress.rows[0].from_day,throughDay:progress.rows[0].through_day});
  }
+ else if(command==='migrate-v5'){
+  // Switches published history to v5 (Adoption Index v2) once account roles are rebuilt (method-v5-migration.mjs).
+  // Also runs when kce-daily starts and before each daily publication.
+  log(await migrateToV5(db,{onProgress:log}));
+ }
  else if(command==='migrate-contracts'){
   // Recounts published history with one contract per module name across chains (contracts-migration.mjs). Runs
   // automatically when kce-daily starts and before each daily publication; this command runs it on demand.
@@ -69,9 +76,14 @@ try{
  }else if(command==='scheduler'){
   // The 00:00 UTC run, plus retries and a catch-up after a restart (scheduler.mjs).
   const {runScheduler}=await import('./scheduler.mjs');
+  // Apply schema additions shipped with a deploy (idempotent) before anything reads or writes the new tables.
+  await migrate(db);log({event:'schema_ready'});
   // Apply a pending contract-rule correction right after a deploy instead of waiting for the next midnight run.
   try{log({event:'contract_rule_check',...await migrateContractRule(db,{onProgress:log})})}
   catch(error){log({event:'contract_rule_check_failed',message:error.message,code:error.code})}
+  // Switch published history to v5 (Adoption Index v2) as soon as account roles are rebuilt; until then v4 continues.
+  try{log({event:'method_v5_check',...await migrateToV5(db,{onProgress:log})})}
+  catch(error){log({event:'method_v5_check_failed',message:error.message,code:error.code})}
   await runScheduler({log,signal:stop.signal,
    latestPublishedDay:async()=>(await db.query('SELECT max(day)::text AS day FROM index_snapshots')).rows[0]?.day??null,
    runDaily:()=>runJob(db,{kind:'daily',trigger:'scheduler',maxBlocks:120000,throughDay:completedDay(),onProgress:log,signal:stop.signal})});
@@ -100,12 +112,12 @@ try{
   }log({imported,published:false});
  }else if(command==='export'){
   const report=await acceptanceReport(db),dir=resolve(option('directory','data/export'));await mkdir(dir,{recursive:true});
-  const rows=(await db.query('SELECT day::text,raw FROM daily_metrics WHERE day>=$1 AND day<=$2 AND method_version=$3 ORDER BY day',[window.fromDay,throughDay,METHOD_VERSION])).rows;
-  const snapshots=(await db.query("SELECT payload FROM index_snapshots WHERE day>=$1 AND day<=$2 AND payload->>'methodVersion'=$3 AND payload->>'baselineDay'=$1::text ORDER BY day",[window.fromDay,throughDay,METHOD_VERSION])).rows.map(r=>r.payload);
+  const rows=(await db.query('SELECT day::text,raw FROM daily_metrics WHERE day>=$1 AND day<=$2 AND method_version=$3 ORDER BY day',[window.fromDay,throughDay,(await activeMethod(db))])).rows;
+  const snapshots=(await db.query("SELECT payload FROM index_snapshots WHERE day>=$1 AND day<=$2 AND payload->>'methodVersion'=$3 AND payload->>'baselineDay'=$1::text ORDER BY day",[window.fromDay,throughDay,(await activeMethod(db))])).rows.map(r=>r.payload);
   await writeFile(resolve(dir,'daily-metrics.json'),JSON.stringify(rows,null,2)+'\n');await writeFile(resolve(dir,'index-history.json'),JSON.stringify(snapshots,null,2)+'\n');await writeFile(resolve(dir,'acceptance.json'),JSON.stringify(report,null,2)+'\n');
   const registry=await loadRegistry();await writeFile(resolve(dir,'protocol-registry.json'),JSON.stringify(registry,null,2)+'\n');
   const hashes={};for(const file of await readdir(dir))if(file.endsWith('.json')&&file!=='manifest.json')hashes[file]=createHash('sha256').update(await readFile(resolve(dir,file))).digest('hex');
-  await writeFile(resolve(dir,'manifest.json'),JSON.stringify({exportedAt:new Date().toISOString(),methodVersion:METHOD_VERSION,days:rows.length,completeHistory:report.localDataReady,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent',sha256:hashes},null,2)+'\n');log({directory:dir,days:rows.length,completeHistory:report.localDataReady,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent'});
+  await writeFile(resolve(dir,'manifest.json'),JSON.stringify({exportedAt:new Date().toISOString(),methodVersion:(await activeMethod(db)),days:rows.length,completeHistory:report.localDataReady,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent',sha256:hashes},null,2)+'\n');log({directory:dir,days:rows.length,completeHistory:report.localDataReady,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent'});
  }else if(command==='stage-day'){
   const day=validateDay(option('day',COLLECTION_START));windowFor(day);
   await indexBlocks(db,{throughDay:day,maxBlocks:numberOption('max-blocks',100000),onProgress:log,signal:stop.signal});
@@ -132,7 +144,7 @@ try{
     const publication=await computeIndex(db,{throughDay,onProgress:log});
     const report=await writeStagedReview(db,{day:throughDay,directory:dir,onProgress:log});
     const snapshot=(await db.query('SELECT payload FROM index_snapshots WHERE day=$1',[throughDay])).rows[0]?.payload;
-    const sample={day:throughDay,baselineDay:COLLECTION_START,methodVersion:METHOD_VERSION,stored:snapshot?.score,calculated:report.composite,rawSeriesSha256:report.rawSeriesSha256,snapshotSha256:evidenceDigest(snapshot),passed:snapshot?.score===report.composite};
+    const sample={day:throughDay,baselineDay:COLLECTION_START,methodVersion:(await activeMethod(db)),stored:snapshot?.score,calculated:report.composite,rawSeriesSha256:report.rawSeriesSha256,snapshotSha256:evidenceDigest(snapshot),passed:snapshot?.score===report.composite};
     if(!sample.passed)throw new Error('Stored full-history sample does not match the independent calculation');
     await saveEvidence(db,'manual-score-reproduction',sample,throughDay);
     await writeFile(resolve(dir,'status.json'),JSON.stringify({completedAt:new Date().toISOString(),publication,stagedReview:report.day,acceptance:await acceptanceReport(db)},null,2)+'\n');
@@ -144,10 +156,10 @@ try{
  }else if(command==='verify-sample'){
   const day=validateDay(option('day',throughDay));
   if(day<BASELINE_THROUGH||day>throughDay)throw new Error(`Sample date must be between ${BASELINE_THROUGH} (end of the baseline period) and ${throughDay}`);
-  const data=(await db.query('SELECT raw FROM daily_metrics WHERE day>=$1 AND day<=$2 AND method_version=$3 ORDER BY day',[window.fromDay,day,METHOD_VERSION])).rows.map(r=>r.raw);
+  const data=(await db.query('SELECT raw FROM daily_metrics WHERE day>=$1 AND day<=$2 AND method_version=$3 ORDER BY day',[window.fromDay,day,(await activeMethod(db))])).rows.map(r=>r.raw);
   if(!data.length||data[0].day!==window.fromDay||data.at(-1).day!==day||data.some((r,i)=>r.day!==addDays(window.fromDay,i)))throw new Error('The stored sample must include every day from the collection start through its selected day');
-  const independent=independentDay(data,day),stored=(await db.query('SELECT score,payload FROM index_snapshots WHERE day=$1',[day])).rows[0];
-  const report={day,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent',methodVersion:METHOD_VERSION,normalization:NORMALIZATION,components:independent.components,calculated:independent.composite,stored:stored?Number(stored.score):null,rawSeriesSha256:evidenceDigest(data),snapshotSha256:stored?evidenceDigest(stored.payload):null,passed:!!stored&&stored.payload.methodVersion===METHOD_VERSION&&stored.payload.baselineDay===window.fromDay&&independent.composite===Number(stored.score)};
+  const independent=independentDay(data,day,await activeMethod(db)),stored=(await db.query('SELECT score,payload FROM index_snapshots WHERE day=$1',[day])).rows[0];
+  const report={day,baselineDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent',methodVersion:(await activeMethod(db)),normalization:NORMALIZATION,components:independent.components,calculated:independent.composite,stored:stored?Number(stored.score):null,rawSeriesSha256:evidenceDigest(data),snapshotSha256:stored?evidenceDigest(stored.payload):null,passed:!!stored&&stored.payload.methodVersion===(await activeMethod(db))&&stored.payload.baselineDay===window.fromDay&&independent.composite===Number(stored.score)};
   await saveEvidence(db,'manual-score-reproduction',report,day);log(report);if(!report.passed)process.exitCode=2;
  }else if(command==='backtest-export'){
   // Read-only: counts for the private v1/v2 backtest (backtest.mjs, tools/backtest-v2.mjs). Writes one CSV file.
@@ -159,9 +171,9 @@ try{
   // Read-only report from stored, verified data: one day's raw values and sub-scores,
   // TVL by protocol, the 7-day new-module list and the fixed baselines. No network access.
   const day=validateDay(option('day',throughDay)),dir=resolve(option('directory','data/report-'+day));
-  const rows=(await db.query('SELECT raw FROM daily_metrics WHERE method_version=$1 ORDER BY day',[METHOD_VERSION])).rows.map(r=>r.raw);
-  if(!rows.some(r=>r.day===day))throw new Error(`No stored ${METHOD_VERSION} daily metrics for ${day}`);
-  const calculation=stagedReport(rows.filter(r=>r.day<=day),{day,baselineRows:rows});
+  const rows=(await db.query('SELECT raw FROM daily_metrics WHERE method_version=$1 ORDER BY day',[(await activeMethod(db))])).rows.map(r=>r.raw);
+  if(!rows.some(r=>r.day===day))throw new Error(`No stored ${(await activeMethod(db))} daily metrics for ${day}`);
+  const calculation=stagedReport(rows.filter(r=>r.day<=day),{day,baselineRows:rows,method:await activeMethod(db)});
   const stored=(await db.query('SELECT score FROM index_snapshots WHERE day=$1',[day])).rows[0];
   if(!stored||Number(stored.score)!==calculation.composite)throw new Error('Stored index does not match the independent calculation for this day');
   const registry=await loadRegistry(),tvl=(await db.query("SELECT payload FROM source_observations WHERE source='tvl' AND day=$1 AND version=$2",[day,registry.version])).rows[0]?.payload;
@@ -179,9 +191,9 @@ try{
    ...modules.map(m=>`| ${m.blockTime} | ${m.chain} | ${m.name} | ${m.height} | ${m.requestKey} | ${m.status==='included'?'yes':m.status} |`),'','## Fixed baselines (29 June to 28 July 2026 = index level 50)','','| Input | Observed mean per day | Rule | Baseline per 7-day window |','|---|---:|---|---:|',
    ...calculation.components.map(c=>`| ${c.id} | ${fmt(c.baselineObservedDailyMean)} | ${c.baselineRule==='minimum'?`minimum ${c.baselineMinimumDailyMean} per day applied`:'observed'} | ${fmt(c.kind==='count'?7*c.baselineDailyMean:c.baselineDailyMean)}${c.kind==='count'?' (count)':' (average)'} |`)].join('\n')+'\n';
   await mkdir(dir,{recursive:true});
-  await writeFile(resolve(dir,'day-report.json'),JSON.stringify({day,methodVersion:METHOD_VERSION,calculation,tvl:{registryVersion:registry.version,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,protocols},newModules:{fromDay:weekFrom,throughDay:day,counted,modules}},null,2)+'\n');
+  await writeFile(resolve(dir,'day-report.json'),JSON.stringify({day,methodVersion:(await activeMethod(db)),calculation,tvl:{registryVersion:registry.version,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,protocols},newModules:{fromDay:weekFrom,throughDay:day,counted,modules}},null,2)+'\n');
   await writeFile(resolve(dir,'day-report.md'),md);
   log({day,directory:dir,index:calculation.composite,protocols:protocols.length,newModules:modules.length,counted});
- }else throw new Error('Commands: migrate, migrate-tvl, migrate-contracts, backtest-export, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
+ }else throw new Error('Commands: migrate, migrate-tvl, migrate-contracts, migrate-v5, rebuild-account-roles, account-roles-status, backtest-export, worker, index, github, compute, backfill, backfill-worker, daily, scheduler, status, create-key, revoke-key, import-tvl, stage-day, finish-initial-review, verify-sample, report, export');
 }catch(error){if(error.name!=='AbortError'){log({error:error.name,message:error.message,code:error.code,details:error.details});process.exitCode=1}}
 finally{await db.end()}

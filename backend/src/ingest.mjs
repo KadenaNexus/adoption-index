@@ -4,9 +4,10 @@ import { transaction } from './db.mjs';
 import { assertAccountExtractionReady } from './account-extraction.mjs';
 import { artifactStatus, assertModuleArtifactPolicyCurrent, applyReviewedModuleDecisions } from './module-policy.mjs';
 export { artifactStatus } from './module-policy.mjs';
-import { FORK_HEIGHT, METHOD_VERSION } from './scoring.mjs';
+import { FORK_HEIGHT, RETURNING_FROM } from './scoring.mjs';
+import { SERVED_METHODS } from './active-method.mjs';
 import { newContractsByDay } from './contracts.mjs';
-import { newRoles, addRoles, insertRoles } from './account-roles.mjs';
+import { newRoles, addRoles, insertRoles, accountRolesReady, accountActivity } from './account-roles.mjs';
 import { addDays, completedDay, windowFor, COLLECTION_START, INITIAL_HISTORY_DAYS } from './window.mjs';
 export const REPLAY_TAIL_BLOCKS = 500;
 import * as chainweb from './chainweb.mjs';
@@ -27,7 +28,7 @@ export function workForTarget(target) {
 export async function assertCollectionState(db) {
   const state = (await db.query('SELECT start_day,initial_history_days,method_version,history_policy FROM collection_state WHERE singleton=true')).rows[0];
   if (state?.start_day !== COLLECTION_START || state.initial_history_days !== INITIAL_HISTORY_DAYS ||
-      state.method_version !== METHOD_VERSION || state.history_policy !== 'growing-permanent') {
+      !SERVED_METHODS.includes(state.method_version) || state.history_policy !== 'growing-permanent') {
     throw new Error('Collection start or method differs from persisted metadata; explicit backfill/method migration is required');
   }
   return state;
@@ -309,6 +310,15 @@ export async function dailyChainMetrics(db, throughDay = completedDay()) {
   for (const r of accounts.rows) if (map.has(r.day)) map.get(r.day).addresses = r.n;
   for (const r of contracts) if (map.has(r.day)) map.get(r.day).contracts = r.n;
   for (const r of upgrades.rows) if (map.has(r.day)) map.get(r.day).upgrades = r.n;
+  // v2 account inputs, once account roles are rebuilt for every chain (account-roles.mjs): accounts counted once
+  // across chains after the hub filter, accounts left out, returning accounts and the day's hubs.
+  if (await accountRolesReady(db)) {
+    for (const r of await accountActivity(db, { fromDay: window.fromDay, throughDay, collectionStart: window.fromDay })) {
+      if (!map.has(r.day)) continue;
+      Object.assign(map.get(r.day), { activeAccounts: r.kept, excludedAccounts: r.excluded,
+        returningAccounts: r.day < RETURNING_FROM ? null : r.returning, hubs: r.hubs });
+    }
+  }
   const latest = new Map(checkpoints.map(c => {
     const h = chainweb.validateHeader(c.baseline_header, c.chain);
     if (h.creationTime >= Date.parse(window.startTime) * 1000) throw new Error('Invalid collection boundary header');

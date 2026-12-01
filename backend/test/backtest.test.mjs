@@ -1,3 +1,4 @@
+import {PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -12,7 +13,7 @@ async function isolated(t){
  const schema='backtest_'+randomBytes(8).toString('hex'),admin=database(connection);
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=database(url.href);
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);return db;
+ await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);return db;
 }
 
 test('the backtest export counts accounts once across chains and measures returning accounts week over week',{skip:!connection},async t=>{

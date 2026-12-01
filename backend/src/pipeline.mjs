@@ -5,7 +5,9 @@ import {indexBlocks,dailyChainMetrics,saveEvidence,assertModuleIdentitiesReviewe
 import {collectGithub,auditGithubHistory} from './github.mjs';
 import {collectTvl,loadRegistry} from './tvl.mjs';
 import {getCut} from './chainweb.mjs';
-import {calculateSeries,METHOD_VERSION,completedDay,addDays} from './scoring.mjs';
+import {calculateSeries,completedDay,addDays} from './scoring.mjs';
+import {activeMethod} from './active-method.mjs';
+import {migrateToV5} from './method-v5-migration.mjs';
 import {windowFor,INITIAL_HISTORY_DAYS,COLLECTION_START,GITHUB_OBSERVATION_VERSION} from './window.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {pruneSourceCaches} from './source-cache.mjs';
@@ -55,11 +57,13 @@ export function validateTvlObservation(value,row,registry){
  for(const chain of new Set(registry.protocols.map(protocol=>String(protocol.chain))))if(!value.evidence.reads.some(read=>String(read.chain)===chain))throw new Error('TVL protocol-chain coverage is incomplete');
  return value;
 }
-/** Publication is one transaction, after every day and every source validates. */
+/** Publication is one transaction, after every day and every source validates. Scored with the stored history's method. */
 export async function publishIndex(db,rows,{throughDay=completedDay()}={}){
  const window=windowFor(throughDay);
  if(window.days<INITIAL_HISTORY_DAYS)throw new Error('Public publication requires the initial 90 completed days; use a staged sample for a shorter prefix');
- const snapshots=calculateSeries(rows,{throughDay});
+ const days=rows.map(row=>row.day).toSorted();
+ if(days[0]!==window.fromDay||days.at(-1)!==throughDay||days.some((day,i)=>day!==addDays(window.fromDay,i)))throw new Error('History must include the fixed collection start through the declared final day');
+ let snapshots;
  await transaction(db,async tx=>{
   await tx.query("SELECT pg_advisory_xact_lock(hashtext('kce-snapshot-publication'))");
   await assertCollectionCoverage(tx,window);
@@ -78,17 +82,20 @@ export async function publishIndex(db,rows,{throughDay=completedDay()}={}){
   const changed=rows.filter(row=>row.contracts!==(currentContracts.get(row.day)??0));
   if(changed.length)throw Object.assign(new Error('Module contract counts changed before publication; recompute history'),
    {code:'MODULE_CONTRACT_COUNTS_CHANGED',details:{days:changed.map(row=>({day:row.day,supplied:row.contracts,current:currentContracts.get(row.day)??0}))}});
+  const method=await activeMethod(tx);
+  snapshots=calculateSeries(rows,{throughDay,method});const snapshotByDay=new Map(snapshots.map(s=>[s.day,s]));
   const latest=(await tx.query('SELECT max(day)::text AS day FROM index_snapshots')).rows[0]?.day;
   if(latest&&latest>throughDay)throw new Error('Cannot replace only a prefix of published history; recompute through the latest published day');
   const previousRows=(await tx.query('SELECT day,raw,method_version FROM daily_metrics WHERE day>=$1 AND day<=$2',[window.fromDay,throughDay])).rows;
   const previousSnapshots=(await tx.query('SELECT day,payload FROM index_snapshots WHERE day>=$1 AND day<=$2',[window.fromDay,throughDay])).rows;
   const rawByDay=new Map(previousRows.map(row=>[dateOnly(row.day),row]));
   const publishedByDay=new Map(previousSnapshots.map(row=>[dateOnly(row.day),row.payload]));
-  for(let i=0;i<rows.length;i++){
-   const row=rows[i],snapshot=snapshots[i],stored=rawByDay.get(row.day),published=publishedByDay.get(row.day);
-   if((stored&&(stored.method_version!==METHOD_VERSION||!isDeepStrictEqual(stored.raw,row)))||(published&&!isDeepStrictEqual(published,snapshot)))throw Object.assign(new Error('Published history is immutable; changed source or methodology requires an explicit reviewed correction'),{code:'PUBLISHED_HISTORY_CHANGED',details:{day:row.day}});
-   if(!stored)await tx.query('INSERT INTO daily_metrics(day,raw,coverage,registry_version,method_version) VALUES($1,$2,$3,$4,$5)',[row.day,row,row.coverage,row.registryVersion,METHOD_VERSION]);
-   if(!published)await tx.query('INSERT INTO index_snapshots(day,score,payload) VALUES($1,$2,$3)',[snapshot.day,snapshot.score,snapshot]);
+  for(const row of rows){
+   const snapshot=snapshotByDay.get(row.day),stored=rawByDay.get(row.day),published=publishedByDay.get(row.day);
+   if((stored&&(stored.method_version!==method||!isDeepStrictEqual(stored.raw,row)))||(published&&!isDeepStrictEqual(published,snapshot)))throw Object.assign(new Error('Published history is immutable; changed source or methodology requires an explicit reviewed correction'),{code:'PUBLISHED_HISTORY_CHANGED',details:{day:row.day}});
+   if(!stored)await tx.query('INSERT INTO daily_metrics(day,raw,coverage,registry_version,method_version) VALUES($1,$2,$3,$4,$5)',[row.day,row,row.coverage,row.registryVersion,method]);
+   // Days before the method's first scorable day keep their raw row and have no score.
+   if(!published&&snapshot)await tx.query('INSERT INTO index_snapshots(day,score,payload) VALUES($1,$2,$3)',[snapshot.day,snapshot.score,snapshot]);
   }
  });
  return {days:snapshots.length,fromDay:snapshots[0].day,throughDay:snapshots.at(-1).day,score:snapshots.at(-1).score};
@@ -156,16 +163,24 @@ export async function collectMetricRows(db,{throughDay=completedDay(),tvlCollect
    });
   }
   const {headers,...raw}=row;
-  rows.push({...raw,commits:git.get(row.day).commits,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,registryVersion:registry.version,coverage:{addresses:true,contracts:true,tvl:true,hashrate:true,commits:true}});
+  // v2 account fields are present once account roles are rebuilt; their coverage flags come with them.
+  const v5=raw.activeAccounts!==undefined;
+  rows.push({...raw,commits:git.get(row.day).commits,tvlKda:tvl.tvlKda,tvlUsd:tvl.tvlUsd,kdaUsd:tvl.kdaUsd,registryVersion:registry.version,
+   coverage:{addresses:true,contracts:true,tvl:true,hashrate:true,commits:true,...(v5?{accounts:true,returning:true}:{})}});
   onProgress({event:'source_day_complete',day:row.day});
  }
  return rows;
 }
 export async function computeIndex(db,options={}){
  const rows=await collectMetricRows(db,options);
- // A one-time, recorded correction when the contract counting rule changes; a no-op once applied. It reuses the
- // rows just collected, and callers already hold the publication-job lock (runJob), so it does not take it again.
- if(options.applyCorrections!==false)await migrateContractRule(db,{lockHeld:true,onProgress:options.onProgress,collect:async(_db,{throughDay})=>rows.filter(row=>row.day<=throughDay)});
+ // One-time, recorded corrections and method switches; no-ops once applied. They reuse the rows just collected, and
+ // callers already hold the publication-job lock (runJob), so they do not take it again.
+ if(options.applyCorrections!==false){
+  const collect=async(_db,{throughDay})=>rows.filter(row=>row.day<=throughDay);
+  await migrateContractRule(db,{lockHeld:true,onProgress:options.onProgress,collect});
+  const v5=await migrateToV5(db,{lockHeld:true,onProgress:options.onProgress,collect});
+  if(v5.switched)options.onProgress?.({event:'method_switched',...v5});
+ }
  return publishIndex(db,rows,{throughDay:options.throughDay??completedDay()});
 }
 export async function runJob(db,{kind='backfill',trigger='manual',maxBlocks=2000,throughDay=completedDay(),githubOptions={},onProgress=()=>{},indexer=indexBlocks,compute=computeIndex,boundaryWaitMs=kind==='daily'?90*60000:0,signal}={}){

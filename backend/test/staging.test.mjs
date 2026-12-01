@@ -1,8 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {stagedReport,stagedMarkdown,independentDay} from '../src/staging.mjs';
-import {calculateSeries} from '../src/scoring.mjs';
+import {stagedReport as stagedReportForMethod,stagedMarkdown,independentDay as independentDayForMethod} from '../src/staging.mjs';
+import {calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {COLLECTION_START,addDays} from '../src/window.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
+const stagedReport=(rows,options={})=>stagedReportForMethod(rows,{method:V1_METHOD,...options});
+const independentDay=(history,day)=>independentDayForMethod(history,day,V1_METHOD);
 const row=(i,extra={})=>({day:addDays(COLLECTION_START,i),addresses:20,contracts:1,tvlKda:400,tvlUsd:40,kdaUsd:.1,hashratePh:2,commits:1,registryVersion:'fixture',coverage:{addresses:true,contracts:true,tvl:true,hashrate:true,commits:true},...extra});
 const rows=Array.from({length:40},(_,i)=>row(i,i>=33?{addresses:40}:{}));
 

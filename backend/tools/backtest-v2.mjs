@@ -16,7 +16,7 @@
 // observed on the days of that period where their windows are complete: active accounts from 5 July, the rate from
 // 12 July. Score = 50 × Σ weight × (current ÷ baseline), the production transformation. v2 starts on 12 July.
 import {readFile,writeFile} from 'node:fs/promises';
-import {calculateSeries,COLLECTION_START,BASELINE_THROUGH} from '../src/scoring.mjs';
+import {calculateSeries,COLLECTION_START,BASELINE_THROUGH,PREVIOUS_METHOD_VERSION} from '../src/scoring.mjs';
 
 export const V2_WEIGHTS=Object.freeze({active:.42,returning:.28,tvl:.15,contracts:.10,hashrate:.05});
 const round1=value=>value==null?null:Math.round((value+Number.EPSILON)*10)/10;
@@ -31,8 +31,8 @@ const rawRow=(row,addresses)=>({day:row.day,addresses,contracts:row.contracts,tv
  hashratePh:row.hashrate_ph,commits:row.commits,registryVersion:'backtest',coverage:{addresses:true,contracts:true,tvl:true,hashrate:true,commits:true}});
 
 export function runBacktest(rows,{throughDay=rows.at(-1).day}={}){
- const v1=calculateSeries(rows.map(r=>rawRow(r,r.addresses)),{throughDay});
- const clean=calculateSeries(rows.map(r=>rawRow(r,r.day_accounts)),{throughDay});
+ const v1=calculateSeries(rows.map(r=>rawRow(r,r.addresses)),{throughDay,method:PREVIOUS_METHOD_VERSION});
+ const clean=calculateSeries(rows.map(r=>rawRow(r,r.day_accounts)),{throughDay,method:PREVIOUS_METHOD_VERSION});
  const mismatches=rows.filter((r,i)=>r.published_score!=null&&Math.abs(r.published_score-v1[i].score)>0.05).map((r,i)=>({day:r.day,published:r.published_score,recomputed:v1[rows.indexOf(r)].score}));
  const rate=r=>r.previous_week_accounts>0&&r.returning_accounts!=null?r.returning_accounts/r.previous_week_accounts:null;
  const inBaseline=r=>r.day>=COLLECTION_START&&r.day<=BASELINE_THROUGH;

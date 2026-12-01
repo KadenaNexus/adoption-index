@@ -1,6 +1,6 @@
 import {enqueueEmail} from './outbox.mjs';
 import {alertCrossed,renewalReminder} from './emails.mjs';
-import {METHOD_VERSION} from './scoring.mjs';
+import {SERVED_METHODS} from './active-method.mjs';
 import {windowFor,completedDay} from './window.mjs';
 import {sendWithin} from './mailer.mjs';
 const MINUTE=60000,DAY=86400000;
@@ -11,7 +11,7 @@ export const OUTBOX_MAX_ATTEMPTS=6;
 // A claimed row is skipped by other senders for this long; a crash mid-send retries it afterwards.
 const OUTBOX_LEASE_MS=10*MINUTE,SEND_TIMEOUT_MS=30000;
 // The same published-score filter as the API: this method and this fixed baseline only.
-const FILTER="day>=$1::date AND day<=$2::date AND payload->>'methodVersion'=$3 AND payload->>'baselineDay'=$1::text";
+const FILTER="day>=$1::date AND day<=$2::date AND payload->>'methodVersion'=ANY($3::text[]) AND payload->>'baselineDay'=$1::text";
 const tenths=value=>Math.round(Number(value)*10);
 /** Scores and thresholds have one decimal; compare them as whole tenths. */
 export function crossed(direction,previous,current,threshold){
@@ -25,7 +25,7 @@ const saveState=(db,key,value,now)=>db.query('INSERT INTO worker_state(key,value
  */
 export async function processAlerts(db,{now=new Date(),cfg}={}){
  let window;try{window=windowFor(completedDay(now),{now})}catch{return {skipped:'no_window'}}
- const bounds=[window.fromDay,window.throughDay,METHOD_VERSION];
+ const bounds=[window.fromDay,window.throughDay,SERVED_METHODS];
  const latest=(await db.query(`SELECT day::text AS day FROM index_snapshots WHERE ${FILTER} ORDER BY day DESC LIMIT 1`,bounds)).rows[0]?.day;
  if(!latest)return {skipped:'no_index'};
  const state=(await db.query('SELECT value FROM worker_state WHERE key=$1',[ALERT_STATE_KEY])).rows[0]?.value,through=typeof state?.day==='string'?state.day:null;

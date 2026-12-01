@@ -14,11 +14,11 @@ const withBackend = async (reply, run) => { const stub = await stubBackend(reply
 const valid = { indicator: 'tvl', description: 'The TVL card shows 13M KDA but BroDEX alone holds more.', evidence: 'https://explorer.example/tx/abc' };
 
 test('the form offers the index, the five inputs in display order and "Something else", the same list as the backend', () => {
-  assert.deepEqual(REPORT_INDICATORS.map(i => i.id), ['index', ...METRICS.map(m => m.id), 'other']);
+  assert.deepEqual(REPORT_INDICATORS.map(i => i.id), ['index', ...METRICS.map(m => m.id), 'commits', 'other']);
   assert.deepEqual(Object.fromEntries(REPORT_INDICATORS.map(i => [i.id, i.label])), backend.REPORT_INDICATORS, 'ids and labels match backend/src/reports.mjs');
   assert.deepEqual([DESCRIPTION_LENGTH.min, DESCRIPTION_LENGTH.max, EVIDENCE_MAX], [backend.DESCRIPTION_LENGTH.min, backend.DESCRIPTION_LENGTH.max, backend.EVIDENCE_MAX]);
   assert.equal(indicatorLabel('tvl'), 'TVL (total value locked)');
-  assert.equal(indicatorLabel('commits'), 'GitHub commits (developer activity)', 'the methodology card calls it developer activity');
+  assert.equal(indicatorLabel('commits'), 'Developer activity (GitHub commits)', 'shown beside the index, not scored');
   assert.equal(indicatorLabel('gone'), 'gone', 'an id the site does not know is shown as is');
   assert.equal(reportHref('hashrate'), '/report?indicator=hashrate');
   assert.equal(reportHref(), '/report');
@@ -159,7 +159,7 @@ test('the link sits beside every indicator a visitor can read: the score card, e
   assert.doesNotMatch(locked, /ReportLink/, 'not inside the blurred teaser, where nothing can be read or clicked');
   const inside = view.slice(view.indexOf('aria-labelledby="inside-title"'), view.indexOf('<AccessPanel/>'));
   assert.match(inside, /\{!subscriber && <ReportLink\/>\}/, 'free visitors get one under the teaser');
-  assert.deepEqual([...methodology.matchAll(/<ReportLink indicator="([a-z]+)"\/>/g)].map(m => m[1]), METRICS.map(m => m.id), 'one per input, in order');
+  assert.deepEqual([...methodology.matchAll(/<ReportLink indicator="([a-z]+)"\/>/g)].map(m => m[1]), [...METRICS.map(m => m.id), 'commits'], 'one per input, in order, then developer activity');
   assert.match(link, /href=\{reportHref\(indicator\)\}/);
   assert.match(link, />Report a data issue<span className="sr-only"> about \{about\}<\/span>/, 'the visible text, plus which indicator for screen readers');
   assert.match(link, /!indicator \? 'an indicator'/);

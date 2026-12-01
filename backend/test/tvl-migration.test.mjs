@@ -5,17 +5,18 @@ import {evidenceDigest} from '../src/acceptance.mjs';
 import {database} from '../src/db.mjs';
 import {migrate} from '../src/migrate.mjs';
 import {publishIndex} from '../src/pipeline.mjs';
-import {calculateSeries,METHOD_VERSION} from '../src/scoring.mjs';
+import {calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {loadRegistry} from '../src/tvl.mjs';
 import {migrateTvlRegistry} from '../src/tvl-migration.mjs';
 import {windowFor,addDays,COLLECTION_START} from '../src/window.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
 const connection=process.env.TEST_DATABASE_URL;
 async function isolated(t){
  const url=new URL(connection);if(!url.pathname.endsWith('_test'))throw new Error('Integration tests require a dedicated *_test database');
  const schema='tvlmig_'+randomBytes(8).toString('hex'),admin=database(connection);
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=database(url.href);
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);return db;
+ await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);return db;
 }
 
 test('a TVL registry migration recollects TVL, archives the scores it replaces and changes nothing else',{skip:!connection},async t=>{

@@ -6,8 +6,10 @@ import {enqueueEmail} from './outbox.mjs';
 import {dataReport} from './emails.mjs';
 const HOUR=3600000,DAY=24*HOUR;
 /** What a report can be about: the composite index, one of the five inputs, or something else (site/lib/report.ts lists the same). */
-export const REPORT_INDICATORS=Object.freeze({index:'Index score',addresses:'Active addresses',contracts:'New contracts deployed',tvl:'TVL (total value locked)',
- hashrate:'Network hashrate',commits:'GitHub commits (developer activity)',other:'Something else'});
+export const REPORT_INDICATORS=Object.freeze({index:'Index score',accounts:'Active accounts',returning:'Returning accounts',tvl:'TVL (total value locked)',contracts:'New contracts deployed',
+ hashrate:'Network hashrate',commits:'Developer activity (GitHub commits)',other:'Something else'});
+// v1 names that older reports may carry; shown, no longer offered.
+const LEGACY_INDICATORS=Object.freeze({addresses:'Active addresses (v1)'});
 export const DESCRIPTION_LENGTH=Object.freeze({min:10,max:2000}),EVIDENCE_MAX=500;
 /**
  * The form is public. A visitor (an IP address, or an IPv6 /64) may send 5 an hour and 10 a day, so no single address can
@@ -70,7 +72,7 @@ export async function submitReport(db,cfg,body,{clientIp,subscriber=false,now=ne
   const row=(await c.query('INSERT INTO data_reports(indicator,description,evidence,email,ip_hash,created_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
    [input.indicator,input.description,input.evidence,input.email,hash,now])).rows[0];
   if(n.total<limits.noticesPerDay){
-   const message=dataReport({...reportView(row),indicator:REPORT_INDICATORS[row.indicator],publicSiteUrl:cfg.publicSiteUrl,lastNotice:n.total===limits.noticesPerDay-1?limits.noticesPerDay:0});
+   const message=dataReport({...reportView(row),indicator:REPORT_INDICATORS[row.indicator]??LEGACY_INDICATORS[row.indicator]??row.indicator,publicSiteUrl:cfg.publicSiteUrl,lastNotice:n.total===limits.noticesPerDay-1?limits.noticesPerDay:0});
    for(const to of noticeRecipients(cfg))await enqueueEmail(c,{dedupeKey:`report:${row.id}:${to}`,kind:'data_report',to,message});
   }
   return {id:Number(row.id)};

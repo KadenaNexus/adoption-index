@@ -3,7 +3,8 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {readFile} from 'node:fs/promises';
 import {database} from './db.mjs';
-import {addDays,changes,completedDay,weekOverWeek,METHOD_VERSION} from './scoring.mjs';
+import {addDays,changes,completedDay,weekOverWeek} from './scoring.mjs';
+import {SERVED_METHODS} from './active-method.mjs';
 import {windowFor,INITIAL_HISTORY_DAYS,COLLECTION_START,BASELINE_LEVEL} from './window.mjs';
 import {accountsConfig,disabledAccountsConfig} from './config.mjs';
 import {resolveSession} from './auth.mjs';
@@ -84,8 +85,9 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
   }
   if(request.method!=='GET')return send(response,405,{error:'method_not_allowed'},{Allow:'GET, OPTIONS'});
   try{
-   const window=windowFor(),bounds=[window.fromDay,window.throughDay,METHOD_VERSION];
-   const filter="day>=$1::date AND day<=$2::date AND payload->>'methodVersion'=$3 AND payload->>'baselineDay'=$1::text";
+   // Either method may be published: the previous one until the recorded switch, the current one after it.
+   const window=windowFor(),bounds=[window.fromDay,window.throughDay,SERVED_METHODS];
+   const filter="day>=$1::date AND day<=$2::date AND payload->>'methodVersion'=ANY($3::text[]) AND payload->>'baselineDay'=$1::text";
    if(url.pathname==='/health'){
     await pool.query('SELECT 1');
     const last=(await pool.query(`SELECT day FROM index_snapshots WHERE ${filter} ORDER BY day DESC LIMIT 1`,bounds)).rows[0];
@@ -120,7 +122,10 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
     return send(response,200,{range,fromDay:selected.fromDay,throughDay:latest.day,availableRanges:{'30d':true,'90d':true,all:true,'1y':selected.availableDays>=365},scorePrecision:'one-decimal',baselineLevel:BASELINE_LEVEL,series:rows.map(({payload:p})=>({date:p.day,score:p.score,windowDays:p.windowDays,startupWindow:p.startupWindow})),...metadata});
    }
    const prior=(await pool.query(`SELECT payload FROM index_snapshots WHERE ${filter} AND day=$4`,[...bounds,addDays(latest.day,-7)])).rows[0]?.payload;
-   return send(response,200,{date:latest.day,score:latest.score,windowDays:latest.windowDays,baseline:publicBaseline(latest),metrics:Object.entries(latest.components).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.components[id]?.rawValue)})),tvlUsd:latest.tvlUsd,kdaUsd:latest.kdaUsd,registryVersion:latest.registryVersion,...metadata});
+   return send(response,200,{date:latest.day,score:latest.score,windowDays:latest.windowDays,baseline:publicBaseline(latest),metrics:Object.entries(latest.components).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.components[id]?.rawValue)})),tvlUsd:latest.tvlUsd,kdaUsd:latest.kdaUsd,registryVersion:latest.registryVersion,
+    // v2: inputs shown but not weighted (developer activity), and what the activity filter left out that day.
+    ...(latest.display?{display:Object.entries(latest.display).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.display?.[id]?.rawValue)}))}:{}),
+    ...(latest.filter?{filter:latest.filter}:{}),...metadata});
   }catch(error){console.error(JSON.stringify({event:'api_error',name:error.name}));send(response,503,{error:'temporarily_unavailable'});}
  });
 }

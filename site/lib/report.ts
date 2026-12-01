@@ -1,12 +1,12 @@
 // The "Report a data issue" form: what a report can be about and the checks on its fields. Pure functions shared by the
 // form, the site's route handler and the tests; the backend (backend/src/reports.mjs) applies the same rules again.
-import { METRICS, type MetricId } from './metrics.ts';
+import { METRICS, DISPLAY_METRICS, type MetricId } from './metrics.ts';
 
 export type ReportIndicator = 'index' | MetricId | 'other';
 // The Pro card names; two also carry the name their methodology card uses.
-const LABELS: Record<ReportIndicator, string> = { index: 'Index score', addresses: 'Active addresses', contracts: 'New contracts deployed', tvl: 'TVL (total value locked)',
-  hashrate: 'Network hashrate', commits: 'GitHub commits (developer activity)', other: 'Something else' };
-export const REPORT_INDICATORS: readonly { id: ReportIndicator; label: string }[] = (['index', ...METRICS.map(m => m.id), 'other'] as ReportIndicator[]).map(id => ({ id, label: LABELS[id] }));
+const LABELS: Record<ReportIndicator, string> = { index: 'Index score', accounts: 'Active accounts', returning: 'Returning accounts', addresses: 'Active addresses (v1)', contracts: 'New contracts deployed', tvl: 'TVL (total value locked)',
+  hashrate: 'Network hashrate', commits: 'Developer activity (GitHub commits)', other: 'Something else' };
+export const REPORT_INDICATORS: readonly { id: ReportIndicator; label: string }[] = (['index', ...METRICS.map(m => m.id), ...DISPLAY_METRICS.map(m => m.id), 'other'] as ReportIndicator[]).map(id => ({ id, label: LABELS[id] }));
 export const DESCRIPTION_LENGTH = { min: 10, max: 2000 } as const;
 export const EVIDENCE_MAX = 500;
 

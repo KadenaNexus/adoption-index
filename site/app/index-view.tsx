@@ -4,7 +4,7 @@ import type { PublicIndex } from '../db/store';
 import { proScore, publicScore } from '../lib/score-display';
 import { billingTerms } from '../lib/billing-terms';
 import { areaPath, linePath } from '../lib/chart-geometry';
-import { BASELINE_LEVEL, METRICS, baselineComparison, formatAmount, formatChange, formatCount, formatDay, formatHashrate, formatKda, formatRatio, formatUsd, ratioTone, type Change } from '../lib/metrics';
+import { BASELINE_LEVEL, METRICS, METRICS_V1, DISPLAY_METRICS, baselineComparison, formatAmount, formatChange, formatCount, formatDay, formatHashrate, formatKda, formatRatio, formatUsd, ratioTone, type Change } from '../lib/metrics';
 import { HISTORY_RANGES, type AvailableRanges, type HistoryRangeId, type ProBreakdown, type ProData, type ProMetric } from '../lib/pro-data';
 import { getSessionToken } from '../lib/session';
 import ChartGrid from './chart-grid';
@@ -132,6 +132,8 @@ function describe(metric: ProMetric, breakdown: ProBreakdown): { value: string; 
   const minimum = metric.baselineRule === 'minimum' ? ' (minimum)' : '';
   const ratio = `${formatRatio(metric.ratio)} baseline`;
   switch (metric.id) {
+    case 'accounts': return { value: formatCount(metric.value), title: 'Accounts active each day, each counted once across all 20 chains, after the activity filter', parts: [`${window} avg`, `baseline ${formatAmount(metric.baselineValue)}`, ratio], wow: 'WoW' };
+    case 'returning': return { value: formatCount(metric.value), title: 'Accounts active both in the last 7 days and in the 7 days before', parts: ['this week and last', `baseline ${formatAmount(metric.baselineValue)}`, ratio], wow: 'WoW' };
     case 'addresses': return { value: formatCount(metric.value), parts: [`${window} avg`, `baseline ${formatAmount(metric.baselineValue)}`, ratio], wow: 'WoW' };
     case 'contracts': return { value: formatCount(metric.value), parts: [`${window} total`, `baseline ${formatAmount(metric.baselineValue)}${minimum}`, ratio] };
     // The same 7-day mean in KDA that the index uses, like the bar and the baseline; the dollar figure under it is a guide
@@ -144,11 +146,12 @@ function describe(metric: ProMetric, breakdown: ProBreakdown): { value: string; 
 }
 
 function Breakdown({ breakdown }: { breakdown: ProBreakdown }) {
-  return <div className="metric-grid">
-    {breakdown.metrics.map(metric => {
-      const spec = METRICS.find(m => m.id === metric.id)!, d = describe(metric, breakdown);
+  const specs = [...METRICS, ...METRICS_V1, ...DISPLAY_METRICS];
+  return <><div className="metric-grid">
+    {[...breakdown.metrics, ...breakdown.display].map(metric => {
+      const spec = specs.find(m => m.id === metric.id)!, d = describe(metric, breakdown);
       return <article className="metric-card" key={metric.id}>
-        <div className="metric-head"><h3 className="metric-label">{spec.label}</h3><span className="weight-badge" title="Weight in the index">{Math.round(spec.weight * 100)}%</span></div>
+        <div className="metric-head"><h3 className="metric-label">{spec.label}</h3><span className="weight-badge" title={spec.weight ? 'Weight in the index' : 'Shown for reference; not part of the score'}>{spec.weight ? `${Math.round(spec.weight * 100)}%` : 'Not scored'}</span></div>
         <p className="metric-value" title={d.title}>{d.value}</p>
         {d.approx && <p className="metric-approx" title={d.approx.title}>{d.approx.text}</p>}
         <div className="meter meter-baseline" role="img" aria-label={`${formatRatio(metric.ratio)} its baseline; the mark is the baseline`}><i className={`tone-${ratioTone(metric.ratio)}`} style={{ width: `${Math.min(100, metric.ratio * 50)}%` }}/></div>
@@ -156,7 +159,18 @@ function Breakdown({ breakdown }: { breakdown: ProBreakdown }) {
         <ReportLink indicator={metric.id}/>
       </article>;
     })}
-  </div>;
+  </div>
+  {breakdown.filter && <FilterNote filter={breakdown.filter}/>}</>;
+}
+
+// What the activity filter left out on the latest day, with each hub named, so the removal can be checked on chain.
+function FilterNote({ filter }: { filter: NonNullable<ProBreakdown['filter']> }) {
+  const short = (account: string) => account.length > 22 ? `${account.slice(0, 12)}…${account.slice(-6)}` : account;
+  return <p className="filter-note">
+    {filter.excludedAccounts === 0 ? 'Left out today: none. ' : `Left out today: ${formatCount(filter.excludedAccounts)} account${filter.excludedAccounts === 1 ? '' : 's'} whose only activity was transfers with `}
+    {filter.hubs.map((hub, i) => <Fragment key={hub.account}>{i ? ', ' : ''}<code title={hub.account}>{short(hub.account)}</code> ({formatCount(hub.accounts)} accounts)</Fragment>)}
+    {filter.excludedAccounts > 0 ? '. ' : ''}<Link href="/methodology#filter">How the filter works</Link>
+  </p>;
 }
 
 function AccessPanel() {
@@ -173,14 +187,15 @@ function AboutIndex() {
   return <section className="section about-index" aria-labelledby="about-title">
     <h2 id="about-title">About the Adoption Index</h2>
     <p>Kadena Community Edition is the Kadena blockchain as the community has run it since Kadena LLC wound down in late 2025: the same chain, the same KDA and the same Pact contracts. The Adoption Index answers one question about it every day: is the network being used more or less than it was in its first verified month?</p>
-    <p>The index combines five public signals, each taken straight from the chain or from GitHub:</p>
+    <p>The index combines five public signals taken straight from the chain:</p>
     <ul>
-      <li><strong>Active addresses</strong> (30%): distinct senders and receivers on each of the 20 chains, as a 7-day average.</li>
-      <li><strong>New contracts deployed</strong> (25%): Pact modules deployed in the last 7 days.</li>
-      <li><strong>TVL</strong> (20%): value held in Kadena protocols such as Mercatus, measured in KDA so the KDA price does not move the index.</li>
-      <li><strong>Network hashrate</strong> (15%): the proof-of-work security behind all 20 chains.</li>
-      <li><strong>GitHub commits</strong> (10%): development activity in the kda-community organization.</li>
+      <li><strong>Active accounts</strong> (42%): accounts active each day, each counted once across all 20 chains, as a 7-day average.</li>
+      <li><strong>Returning accounts</strong> (28%): accounts active this week that were also active the week before.</li>
+      <li><strong>TVL</strong> (15%): value held in Kadena protocols such as Mercatus, measured in KDA so the KDA price does not move the index.</li>
+      <li><strong>New contracts deployed</strong> (10%): new Pact modules in the last 7 days, each counted once however many chains it is deployed to.</li>
+      <li><strong>Network hashrate</strong> (5%): the proof-of-work security behind all 20 chains.</li>
     </ul>
+    <p>Accounts whose only activity on a day was transfers with an account that dealt with 300 or more different accounts that day, such as deposit sweeps and trading bots, are left out. Developer activity on GitHub is shown beside the index but not scored.</p>
     <p>Each signal is divided by its own fixed baseline from 29 June to 28 July 2026, weighted and added up. Activity equal to that baseline scores 50, double scores 100, and there is no upper limit. Baselines never move, so a reading of 60 always means about 20% more activity than the baseline month.</p>
     <p>A new reading is published every day after 00:00 UTC, once all five inputs pass coverage checks. Past days change only through a recorded correction, listed in the methodology. <Link href="/methodology">Read the full methodology</Link> for the formulas, the baseline values and how missing data is handled.</p>
     <p>The index is built by <a href="https://kadena.ws/">Kadena Nexus</a>, an independent community project. To watch the network itself, open the <a href="https://nodes.kadena.ws/">Kadena Network Monitor</a>; for background, see <a href="https://kadena.ws/community-edition/">What is Kadena Community Edition?</a></p>
