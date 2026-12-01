@@ -182,7 +182,7 @@ function AboutIndex() {
       <li><strong>GitHub commits</strong> (10%): development activity in the kda-community organization.</li>
     </ul>
     <p>Each signal is divided by its own fixed baseline from 29 June to 28 July 2026, weighted and added up. Activity equal to that baseline scores 50, double scores 100, and there is no upper limit. Baselines never move, so a reading of 60 always means about 20% more activity than the baseline month.</p>
-    <p>A new reading is published every day after 00:00 UTC, once all five inputs pass coverage checks. Past days are never recalculated. <Link href="/methodology">Read the full methodology</Link> for the formulas, the baseline values and how missing data is handled.</p>
+    <p>A new reading is published every day after 00:00 UTC, once all five inputs pass coverage checks. Past days change only through a recorded correction, listed in the methodology. <Link href="/methodology">Read the full methodology</Link> for the formulas, the baseline values and how missing data is handled.</p>
     <p>The index is built by <a href="https://kadena.ws/">Kadena Nexus</a>, an independent community project. To watch the network itself, open the <a href="https://nodes.kadena.ws/">Kadena Network Monitor</a>; for background, see <a href="https://kadena.ws/community-edition/">What is Kadena Community Edition?</a></p>
   </section>;
 }
