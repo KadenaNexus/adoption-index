@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runJob, publishIndex, collectGithubHistory, compactTvlObservation, computeIndex, collectMetricRows, putObservation } from '../src/pipeline.mjs';
 import {addDays} from '../src/window.mjs';
-import {METHOD_VERSION} from '../src/scoring.mjs';
+import {PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 const collectionState={start_day:'2026-06-29',initial_history_days:90,method_version:METHOD_VERSION,history_policy:'growing-permanent'};
 const FIRST_DAY='2026-06-29',THROUGH_DAY='2026-09-26';
 
@@ -212,8 +212,8 @@ test('stored source observations cannot be silently rewritten when a historical 
  await assert.rejects(putObservation(db,'github',FIRST_DAY,'fixture',{commits:4}),error=>error.code==='HISTORICAL_SOURCE_CHANGED');
 });
 test('repeated publication preserves existing scores and rejects a changed historical raw value',async()=>{
- const {calculateSeries,METHOD_VERSION}=await import('../src/scoring.mjs');
- const rows=publicationRows(),snapshots=calculateSeries(rows,{throughDay:THROUGH_DAY});
+ const {calculateSeries,PREVIOUS_METHOD_VERSION:METHOD_VERSION}=await import('../src/scoring.mjs');
+ const rows=publicationRows(),snapshots=calculateSeries(rows,{throughDay:THROUGH_DAY,method:METHOD_VERSION});
  const base=publicationDatabase([]),originalConnect=base.db.connect;
  base.db.connect=async()=>{
   const client=await originalConnect(),query=client.query;

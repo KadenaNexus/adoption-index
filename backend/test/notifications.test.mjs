@@ -7,7 +7,7 @@ import {migrate} from '../src/migrate.mjs';
 import {accountsConfig} from '../src/config.mjs';
 import {createMailer} from '../src/mailer.mjs';
 import {enqueueEmail} from '../src/outbox.mjs';
-import {METHOD_VERSION} from '../src/scoring.mjs';
+import {PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {COLLECTION_START,addDays} from '../src/window.mjs';
 import {processAlerts,processRenewalReminders,sendOutbox,crossed,ALERT_STATE_KEY,OUTBOX_BACKOFF_MS,OUTBOX_MAX_ATTEMPTS} from '../src/notifications.mjs';
 import {formatDay} from '../src/emails.mjs';
@@ -18,7 +18,7 @@ async function isolated(t){
  const schema='notify_'+randomBytes(8).toString('hex'),admin=new pg.Pool({connectionString:connection,max:1});
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=new pg.Pool({connectionString:url.href,max:3,connectionTimeoutMillis:30000});
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);return db;
+ await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);return db;
 }
 const MINUTE=60000,HOUR=60*MINUTE,DAY=24*HOUR,now=new Date('2026-10-01T12:00:00.000Z');
 const cfg=accountsConfig({PUBLIC_SITE_URL:'https://adoption.kadena.ws',SUPPORT_EMAIL:'help@kadena.ws'});

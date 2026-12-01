@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { artifactStatus, assertModuleIdentitiesReviewed, dailyChainMetrics, indexBlocks, persistBlock, persistBlocks, workForTarget, assertCollectionState, rebaseChain, pruneRetention } from '../src/ingest.mjs';
 import { decodeBlock, pactCommandHash } from '../src/pact.mjs';
-import { FORK_HEIGHT, METHOD_VERSION, addDays } from '../src/scoring.mjs';
+import {FORK_HEIGHT,PREVIOUS_METHOD_VERSION as METHOD_VERSION,addDays,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {COLLECTION_START as FORK_DAY, INITIAL_HISTORY_DAYS, windowFor} from '../src/window.mjs';
 
 const hash = value => createHash('sha256').update(String(value)).digest('base64url');
@@ -214,6 +214,7 @@ function dailyDatabase({ checkpoints, pending = 0, unresolved = 0, stats, accoun
       assert.match(sql, /kind='new'/);
       return { rows: deployments ?? Array.from({length:pending}, (_,i)=>({chain:1,name:`free.test-held-${i}`,artifact_status:'review',policy_version:'old'})) };
     }
+    if (sql.includes('FROM account_roles_state')) return { rows: [] };
     if (sql.includes('FROM daily_accounts')) return { rows: accounts };
     if (sql.includes("kind='upgrade'")) return { rows: contracts.map(({ day, upgrades = 0 }) => ({ day, n: upgrades })) };
     if (sql.includes('FROM module_deployments')) return { rows: contracts };

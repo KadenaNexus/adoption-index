@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateSeries,addDays,COLLECTION_START} from '../src/scoring.mjs';
+import {calculateSeries as calculateSeriesForMethod,addDays,COLLECTION_START,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {runBacktest,V2_WEIGHTS} from '../tools/backtest-v2.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
 
 const coverage={addresses:true,contracts:true,tvl:true,hashrate:true,commits:true};
 function fixture(days=60){

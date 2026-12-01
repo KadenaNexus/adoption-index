@@ -12,6 +12,7 @@
     "migrate-method": "node --env-file-if-exists=.env src/migrate.mjs --method",
     "migrate-tvl": "node --env-file-if-exists=.env src/cli.mjs migrate-tvl",
     "migrate-contracts": "node --env-file-if-exists=.env src/cli.mjs migrate-contracts",
+    "migrate-v5": "node --env-file-if-exists=.env src/cli.mjs migrate-v5",
     "backtest-export": "node --env-file-if-exists=.env src/cli.mjs backtest-export",
     "rebuild-account-roles": "node --env-file-if-exists=.env src/cli.mjs rebuild-account-roles",
     "account-roles-status": "node --env-file-if-exists=.env src/cli.mjs account-roles-status",

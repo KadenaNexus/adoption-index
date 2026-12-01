@@ -7,9 +7,11 @@ import {migrate} from '../src/migrate.mjs';
 import {createServer} from '../src/server.mjs';
 import {accountsConfig} from '../src/config.mjs';
 import {hashToken,newToken} from '../src/auth.mjs';
-import {calculateSeries,METHOD_VERSION} from '../src/scoring.mjs';
+import {calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {COLLECTION_START,addDays} from '../src/window.mjs';
-import {exportCsv,csvCell,CSV_HEADER} from '../src/export.mjs';
+import {exportCsv,csvCell,csvHeader} from '../src/export.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
+const CSV_HEADER=csvHeader(V1_METHOD);
 const connection=process.env.TEST_DATABASE_URL;
 async function isolated(t){
  const url=new URL(connection);if(!url.pathname.endsWith('_test'))throw new Error('Integration tests require a dedicated *_test database');
@@ -17,7 +19,7 @@ async function isolated(t){
  const schema='export_'+randomBytes(8).toString('hex'),admin=new pg.Pool({connectionString:connection,max:1});
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=new pg.Pool({connectionString:url.href,max:3,connectionTimeoutMillis:30000});
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);return db;
+ await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);return db;
 }
 const DAYS=35,rowFor=i=>({day:addDays(COLLECTION_START,i),addresses:100+i,contracts:i%3,tvlKda:50+i*1.5,tvlUsd:5,kdaUsd:.1,hashratePh:10+i/7,commits:2+i%4,registryVersion:'fixture',coverage:{addresses:true,contracts:true,tvl:true,hashrate:true,commits:true}});
 // Published exactly as the pipeline stores them: raw rows in daily_metrics, calculateSeries output in index_snapshots.

@@ -1,19 +1,19 @@
 import type { Baseline, BaselineMetric, PublicIndex } from '../db/store';
+import { metricsFor } from './metrics.ts';
 import { BASELINE_LEVEL, BASELINE_THROUGH, COLLECTION_START, NORMALIZATION, emptyIndex } from './preview-state.ts';
 
-const METRIC_IDS = ['addresses', 'contracts', 'tvl', 'hashrate', 'commits'] as const;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 export function parseBaseline(value: unknown): Baseline | null {
   if (!value || typeof value !== 'object') return null;
   const b = value as Record<string, unknown>, metrics = b.metrics as Record<string, Record<string, unknown>> | undefined;
   if (b.fromDay !== COLLECTION_START || b.throughDay !== BASELINE_THROUGH || b.level !== BASELINE_LEVEL || !metrics || typeof metrics !== 'object') return null;
-  const parsed: Partial<Baseline['metrics']> = {};
-  for (const id of METRIC_IDS) {
+  const parsed: Baseline['metrics'] = {};
+  for (const { id } of metricsFor(Object.keys(metrics))) {
     const m = metrics[id];
-    if (!m || !['average', 'count'].includes(String(m.kind)) || !finite(m.perWindow) || m.perWindow <= 0 || !finite(m.observedDailyMean) || m.observedDailyMean < 0 || !['observed', 'minimum'].includes(String(m.rule))) return null;
+    if (!m || !['average', 'count', 'window'].includes(String(m.kind)) || !finite(m.perWindow) || m.perWindow <= 0 || !finite(m.observedDailyMean) || m.observedDailyMean < 0 || !['observed', 'minimum'].includes(String(m.rule))) return null;
     parsed[id] = { kind: m.kind as BaselineMetric['kind'], perWindow: m.perWindow, observedDailyMean: m.observedDailyMean, rule: m.rule as BaselineMetric['rule'] };
   }
-  return { fromDay: COLLECTION_START, throughDay: BASELINE_THROUGH, level: BASELINE_LEVEL, metrics: parsed as Baseline['metrics'] };
+  return { fromDay: COLLECTION_START, throughDay: BASELINE_THROUGH, level: BASELINE_LEVEL, metrics: parsed };
 }
 
 export function publishedIndex(payload: unknown): PublicIndex | null {

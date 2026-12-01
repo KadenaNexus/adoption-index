@@ -1,6 +1,6 @@
 import { backendFetch } from './backend.ts';
 import { BASELINE_LEVEL, COLLECTION_START, NORMALIZATION } from './preview-state.ts';
-import { METRICS, type MetricId } from './metrics.ts';
+import { DISPLAY_METRICS, metricsFor, type MetricId, type MetricSpec } from './metrics.ts';
 import { record, type Payload } from './payload.ts';
 
 // Pro history and breakdown come from the backend's Pro endpoints, requested with the subscriber's session.
@@ -18,8 +18,10 @@ export type AvailableRanges = Record<HistoryRangeId, boolean>;
 export type HistoryPoint = { date: string; score: number; windowDays: number };
 export type ProHistory = { range: HistoryRangeId; fromDay: string; throughDay: string; series: HistoryPoint[]; availableRanges: AvailableRanges };
 /** One input against its fixed baseline: current value, baseline in the matching unit, ratio and contribution. */
-export type ProMetric = { id: MetricId; kind: 'average' | 'count'; value: number; windowDays: number; baselineValue: number; baselineRule: 'observed' | 'minimum'; observedBaselineDailyMean: number; ratio: number; index: number; weight: number; contribution: number; weekOverWeek: number | null };
-export type ProBreakdown = { date: string; metrics: ProMetric[]; kdaUsd: number; protocolCount: number | null };
+export type ProMetric = { id: MetricId; kind: 'average' | 'count' | 'window'; value: number; windowDays: number; baselineValue: number; baselineRule: 'observed' | 'minimum'; observedBaselineDailyMean: number; ratio: number; index: number; weight: number; contribution: number; weekOverWeek: number | null };
+/** v2: what the activity filter left out that day, and the hubs behind it. */
+export type ProFilter = { excludedAccounts: number; hubs: { account: string; accounts: number }[] };
+export type ProBreakdown = { date: string; metrics: ProMetric[]; display: ProMetric[]; filter: ProFilter | null; kdaUsd: number; protocolCount: number | null };
 export type ProData = { history: ProHistory; breakdown: ProBreakdown };
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -47,21 +49,30 @@ export function parseHistory(payload: unknown): ProHistory | null {
 export function parseBreakdown(payload: unknown, protocolCount: number | null = null): ProBreakdown | null {
   const p = record(payload);
   if (!p || !fixedStart(p) || !isDay(p.date) || !Array.isArray(p.metrics) || !finite(p.kdaUsd) || p.kdaUsd <= 0) return null;
-  const byId = new Map<MetricId, ProMetric>();
-  for (const item of p.metrics) {
-    const m = record(item);
-    const spec = m && METRICS.find(s => s.id === m.id);
-    if (!m || !spec || byId.has(spec.id) || !['average', 'count'].includes(String(m.kind)) || !finite(m.rawValue) || m.rawValue < 0
-      || !finite(m.baselineValue) || m.baselineValue <= 0 || !finite(m.ratio) || m.ratio < 0 || !finite(m.index) || m.index < 0
-      || !finite(m.contribution) || !finite(m.observedBaselineDailyMean) || m.observedBaselineDailyMean < 0 || !['observed', 'minimum'].includes(String(m.baselineRule))
-      || !Number.isInteger(m.windowDays) || m.weight !== spec.weight) return null;
-    const percent = record(m.weekOverWeek)?.percent;
-    byId.set(spec.id, { id: spec.id, kind: m.kind as ProMetric['kind'], value: m.rawValue, windowDays: Number(m.windowDays), baselineValue: m.baselineValue,
-      baselineRule: m.baselineRule as ProMetric['baselineRule'], observedBaselineDailyMean: m.observedBaselineDailyMean, ratio: m.ratio, index: m.index,
-      weight: spec.weight, contribution: m.contribution, weekOverWeek: finite(percent) ? percent : null });
-  }
-  if (byId.size !== METRICS.length) return null;
-  return { date: p.date, metrics: METRICS.map(s => byId.get(s.id)!), kdaUsd: p.kdaUsd, protocolCount };
+  const specs = metricsFor(p.metrics.map(item => record(item)?.id));
+  const parse = (items: unknown[], list: readonly MetricSpec[]): ProMetric[] | null => {
+    const byId = new Map<MetricId, ProMetric>();
+    for (const item of items) {
+      const m = record(item);
+      const spec = m && list.find(s => s.id === m.id);
+      if (!m || !spec || byId.has(spec.id) || !['average', 'count', 'window'].includes(String(m.kind)) || !finite(m.rawValue) || m.rawValue < 0
+        || !finite(m.baselineValue) || m.baselineValue <= 0 || !finite(m.ratio) || m.ratio < 0 || !finite(m.index) || m.index < 0
+        || !finite(m.contribution) || !finite(m.observedBaselineDailyMean) || m.observedBaselineDailyMean < 0 || !['observed', 'minimum'].includes(String(m.baselineRule))
+        || !Number.isInteger(m.windowDays) || m.weight !== spec.weight) return null;
+      const percent = record(m.weekOverWeek)?.percent;
+      byId.set(spec.id, { id: spec.id, kind: m.kind as ProMetric['kind'], value: m.rawValue, windowDays: Number(m.windowDays), baselineValue: m.baselineValue,
+        baselineRule: m.baselineRule as ProMetric['baselineRule'], observedBaselineDailyMean: m.observedBaselineDailyMean, ratio: m.ratio, index: m.index,
+        weight: spec.weight, contribution: m.contribution, weekOverWeek: finite(percent) ? percent : null });
+    }
+    if (byId.size !== list.length) return null;
+    return list.map(s => byId.get(s.id)!);
+  };
+  const metrics = parse(p.metrics, specs), display = Array.isArray(p.display) ? parse(p.display, DISPLAY_METRICS) : [];
+  if (!metrics || !display) return null;
+  const f = record(p.filter), hubs = Array.isArray(f?.hubs) ? f.hubs.map(record) : null;
+  const filter: ProFilter | null = f && Number.isInteger(f.excludedAccounts) && Number(f.excludedAccounts) >= 0 && hubs && hubs.every(h => h && typeof h.account === 'string' && Number.isInteger(h.accounts))
+    ? { excludedAccounts: Number(f.excludedAccounts), hubs: hubs.map(h => ({ account: String(h!.account), accounts: Number(h!.accounts) })) } : null;
+  return { date: p.date, metrics, display, filter, kdaUsd: p.kdaUsd, protocolCount };
 }
 
 // Registry entries are protocol components (Mercatus has pools and staking); ids share the protocol prefix.

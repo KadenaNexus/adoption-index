@@ -1,3 +1,4 @@
+import {SERVED_METHODS} from '../src/active-method.mjs';
 import{test}from'node:test';import assert from'node:assert/strict';import{clientAddress,historyRange,createServer,isEntryPoint}from'../src/server.mjs';import{ipGroup}from'../src/http.mjs';
 test('only an explicitly trusted local proxy may supply the last appended real IP',()=>{const request=(ip,header)=>({socket:{remoteAddress:ip},headers:{'x-forwarded-for':header}});assert.equal(clientAddress(request('127.0.0.1','9.9.9.9, 1.2.3.4'),true),'1.2.3.4');assert.equal(clientAddress(request('127.0.0.1','9.9.9.9, 1.2.3.4'),false),'127.0.0.1');assert.equal(clientAddress(request('5.6.7.8','9.9.9.9'),true),'5.6.7.8');assert.equal(clientAddress(request('127.0.0.1','bad'),true),'127.0.0.1')});
 test('rate-limit keys: IPv4 as is, IPv4-mapped IPv6 as IPv4, other IPv6 by its /64',()=>{
@@ -12,7 +13,7 @@ test('rate-limit keys: IPv4 as is, IPv4-mapped IPv6 as IPv4, other IPv6 by its /
 });
 
 import {windowFor,completedDay} from '../src/window.mjs';
-import {METHOD_VERSION} from '../src/scoring.mjs';
+import {PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 test('history range cannot expose dates outside the fixed collection start',()=>{
  // Pinned to the initial 90-day history so the assertions do not depend on today's date.
  const window=windowFor('2026-09-26',{now:new Date('2026-09-27T12:00:00Z')});
@@ -29,7 +30,8 @@ test('API excludes obsolete methods and old baselines before reading any score',
   assert.equal(response.status,503);assert.equal(body.initialHistoryDays,90);assert.equal(body.error,'index_not_ready');
   const call=calls.find(call=>call.sql.includes('FROM index_snapshots'));
   assert.ok(call.sql.includes("payload->>'baselineDay'=$1::text"));
-  assert.deepEqual(call.params,[windowFor().fromDay,completedDay(),METHOD_VERSION]);
+  assert.deepEqual(call.params,[windowFor().fromDay,completedDay(),SERVED_METHODS]);
+  assert.ok(call.sql.includes("payload->>'methodVersion'=ANY($3::text[])"),'either published method, nothing older');
  }finally{await new Promise(resolve=>server.close(resolve))}
 });
 test('the API starts both from node and under PM2, but not when imported',()=>{

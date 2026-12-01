@@ -418,3 +418,5 @@ textarea.field { min-height: 148px; resize: vertical; }
 .about-index li { margin-bottom: 4px; }
 .about-index strong { color: var(--ink); }
 .about-index a { color: var(--crimson-ink); text-decoration: underline; text-underline-offset: 2px; }
+.filter-note { margin-top: 14px; font-size: 0.9rem; color: var(--muted, inherit); line-height: 1.5; }
+.filter-note code { font-size: 0.85em; overflow-wrap: anywhere; }

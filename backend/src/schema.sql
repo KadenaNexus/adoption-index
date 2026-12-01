@@ -176,3 +176,8 @@ CREATE TABLE IF NOT EXISTS daily_account_own(day date NOT NULL, chain integer NO
 CREATE TABLE IF NOT EXISTS account_roles_state(chain integer PRIMARY KEY CHECK(chain BETWEEN 0 AND 19), version text NOT NULL, through_height bigint NOT NULL, through_hash text NOT NULL, rebuilt_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS account_roles_progress(day date NOT NULL, chain integer NOT NULL CHECK(chain BETWEEN 0 AND 19), version text NOT NULL, first_height bigint NOT NULL, last_height bigint NOT NULL, accounts integer NOT NULL, links integer NOT NULL, own integer NOT NULL, completed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(day,chain));
 INSERT INTO schema_migrations(version) VALUES(9) ON CONFLICT DO NOTHING;
+
+-- v10: data reports may name the v2 inputs (active and returning accounts); the v1 names stay valid for older reports.
+ALTER TABLE data_reports DROP CONSTRAINT IF EXISTS data_reports_indicator_check;
+ALTER TABLE data_reports ADD CONSTRAINT data_reports_indicator_check CHECK(indicator IN ('index','accounts','returning','addresses','contracts','tvl','hashrate','commits','other'));
+INSERT INTO schema_migrations(version) VALUES(10) ON CONFLICT DO NOTHING;

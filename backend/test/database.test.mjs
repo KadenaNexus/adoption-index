@@ -10,11 +10,13 @@ import {acceptanceReport,evidenceDigest} from '../src/acceptance.mjs';
 import {database} from '../src/db.mjs';
 import {migrate,migrateMethod} from '../src/migrate.mjs';
 import {publishIndex} from '../src/pipeline.mjs';
-import {stagedReport} from '../src/staging.mjs';
+import {stagedReport as stagedReportForMethod} from '../src/staging.mjs';
 import {createServer} from '../src/server.mjs';
 import {persistBlock,persistBlocks,dailyChainMetrics,rebaseChain,pruneRetention} from '../src/ingest.mjs';
-import {FORK_HEIGHT,METHOD_VERSION,calculateSeries} from '../src/scoring.mjs';
+import {FORK_HEIGHT,PREVIOUS_METHOD_VERSION as METHOD_VERSION,calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {windowFor,addDays,completedDay,COLLECTION_START} from '../src/window.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
+const stagedReport=(rows,options={})=>stagedReportForMethod(rows,{method:V1_METHOD,...options});
 const connection=process.env.TEST_DATABASE_URL;
 const hash=value=>createHash('sha256').update(String(value)).digest('base64url');
 const target=Buffer.alloc(32,255).toString('base64url');
@@ -28,7 +30,7 @@ async function isolated(t){
  const schema='compact_'+randomBytes(8).toString('hex'),admin=database(connection);
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=database(url.href);
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);await migrate(db);db.testConnectionString=url.href;return db;
+ await migrate(db);await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);db.testConnectionString=url.href;return db;
 }
 async function baseline(db,chain,window,{height=FORK_HEIGHT-1,modules=['coin','free.old']}={}){
  const before=header(chain,height,addDays(window.fromDay,-1)+'T23:59:59Z');
@@ -143,7 +145,7 @@ test('growing collection preserves days, source evidence, identities and classif
 test('schema v7 metadata is durable and incompatible start/method changes preserve stored history',{skip:!connection},async t=>{
  const db=await isolated(t),window=windowFor();
  await baseline(db,0,window);
- assert.equal((await db.query('SELECT max(version)::int AS n FROM schema_migrations')).rows[0].n,9);
+ assert.equal((await db.query('SELECT max(version)::int AS n FROM schema_migrations')).rows[0].n,10);
  assert.deepEqual((await db.query('SELECT start_day,initial_history_days,method_version,history_policy FROM collection_state')).rows,[{start_day:COLLECTION_START,initial_history_days:90,method_version:METHOD_VERSION,history_policy:'growing-permanent'}]);
  await db.query('UPDATE collection_state SET start_day=$1',[addDays(COLLECTION_START,1)]);
  await assert.rejects(migrate(db),/Immutable collection metadata/);

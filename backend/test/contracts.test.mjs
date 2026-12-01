@@ -5,17 +5,18 @@ import {evidenceDigest} from '../src/acceptance.mjs';
 import {database} from '../src/db.mjs';
 import {migrate} from '../src/migrate.mjs';
 import {publishIndex} from '../src/pipeline.mjs';
-import {calculateSeries} from '../src/scoring.mjs';
+import {calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {newContractsByDay,countedDeploymentKeys} from '../src/contracts.mjs';
 import {migrateContractRule,CONTRACT_LABEL,PREVIOUS_CONTRACT_LABEL} from '../src/contracts-migration.mjs';
 import {windowFor,addDays,COLLECTION_START} from '../src/window.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
 const connection=process.env.TEST_DATABASE_URL;
 async function isolated(t){
  const url=new URL(connection);if(!url.pathname.endsWith('_test'))throw new Error('Integration tests require a dedicated *_test database');
  const schema='contracts_'+randomBytes(8).toString('hex'),admin=database(connection);
  await admin.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);const db=database(url.href);
  t.after(async()=>{await db.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`)}finally{await admin.end()}});
- await migrate(db);return db;
+ await migrate(db);await db.query('UPDATE collection_state SET method_version=$1',[V1_METHOD]);return db;
 }
 const deploy=(db,{chain,name,time,kind='new',status='included',key=`rk-${chain}-${name}`})=>db.query(
  `INSERT INTO module_deployments(chain,height,block_hash,block_time,request_key,name,kind,artifact_status,policy_version,evidence) VALUES($1,1,'h',$2,$3,$4,$5,$6,'test','{}')`,

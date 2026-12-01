@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {addDays,calculateSeries,computeBaseline,changes,weekOverWeek,METHOD_VERSION,BASELINE_LEVEL} from '../src/scoring.mjs';
+import {addDays,calculateSeries as calculateSeriesForMethod,computeBaseline as computeBaselineForMethod,changes,weekOverWeek,PREVIOUS_METHOD_VERSION as METHOD_VERSION,BASELINE_LEVEL,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
+const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
+const computeBaseline=(rows,options={})=>computeBaselineForMethod(rows,{method:V1_METHOD,...options});
 const FIRST_DAY='2026-06-29';
 // Baseline activity: 100 addresses/day, 10 contracts/day, 50 KDA TVL, 10 PH/s, 10 commits/day.
 const BASE={addresses:100,contracts:10,tvlKda:50,hashratePh:10,commits:10};
