@@ -221,6 +221,34 @@ export function transferAccounts(event) {
 
 export function isAccountTransfer(event) { return transferAccounts(event) !== null; }
 
+/** [sender, receiver] of a recognised TRANSFER event, empty endpoints included; null for other events. */
+function transferPair(event) {
+  if (event?.name !== 'TRANSFER' || !Array.isArray(event.params)) return null;
+  const p = event.params;
+  if (p.length === 3 && typeof p[0] === 'string' && typeof p[1] === 'string' && isPactAmount(p[2])) return [p[0], p[1]];
+  if (p.length === 4 && p.slice(0, 3).every(value => typeof value === 'string') && isPactAmount(p[3])) return [p[1], p[2]];
+  return null;
+}
+
+/**
+ * Account roles for the v2 activity filter (account-roles.mjs). links: each transfer between two different, non-empty
+ * accounts, in both directions, except the gas payment to the block's miner. own: the sender, when it did not transfer
+ * with anyone in this transaction (a contract call of its own, or a failed transaction it paid for).
+ */
+export function transactionRoles(transaction, minerAccount) {
+  const links = new Set(), linked = new Set();
+  for (const event of transaction.events ?? []) {
+    const pair = transferPair(event);
+    if (!pair) continue;
+    const [from, to] = pair;
+    if (!from || !to || from === to || (minerAccount && to === minerAccount)) continue;
+    links.add(JSON.stringify([from, to])); links.add(JSON.stringify([to, from]));
+    linked.add(from); linked.add(to);
+  }
+  const own = typeof transaction.sender === 'string' && transaction.sender !== '' && !linked.has(transaction.sender) ? [transaction.sender] : [];
+  return { own, links: [...links].map(link => JSON.parse(link)) };
+}
+
 export function transferParticipants(transaction) {
   const accounts = new Set();
   if (typeof transaction.sender === 'string' && transaction.sender !== '') accounts.add(transaction.sender);
@@ -275,5 +303,6 @@ export function decodeBlock(header, payload) {
   // Coinbase is retained separately and deliberately never enters DAA participants.
   const coinbase = decodeBase64Json(payload.coinbase, 'Coinbase');
   const miner = decodeBase64Json(payload.minerData, 'Miner data');
+  for (const transaction of transactions) transaction.roles = transactionRoles(transaction, typeof miner?.account === 'string' ? miner.account : null);
   return { header, payload, blockTime, transactions, coinbase, miner };
 }

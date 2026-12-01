@@ -58,6 +58,7 @@ function memoryDatabase(initial = true) {
         transactionIndex: values[5], declarationIndex: values[6], literalName: values[7], evidenceDigest: values[12], evidence: values[13] });
       return result();
     }
+    if (sql.startsWith('INSERT INTO daily_account_own') || sql.startsWith('INSERT INTO daily_account_links')) { (state.roles ??= []).push(...JSON.parse(values[0])); return result(); }
     if (sql.startsWith('INSERT INTO daily_accounts')) { for (const row of JSON.parse(values[0])) state.accounts.add(`${row.day}:${row.chain}:${row.account}`); return result(); }
     if (sql.startsWith('DELETE FROM blocks')) { for (const [key,row] of state.blocks) if (row.chain===values[0] && row.height<=values[1]) state.blocks.delete(key); return result(); }
     if (sql.startsWith('DELETE FROM source_evidence')) return result();
