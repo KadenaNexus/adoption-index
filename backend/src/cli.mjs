@@ -76,6 +76,8 @@ try{
  }else if(command==='scheduler'){
   // The 00:00 UTC run, plus retries and a catch-up after a restart (scheduler.mjs).
   const {runScheduler}=await import('./scheduler.mjs');
+  // Apply schema additions shipped with a deploy (idempotent) before anything reads or writes the new tables.
+  await migrate(db);log({event:'schema_ready'});
   // Apply a pending contract-rule correction right after a deploy instead of waiting for the next midnight run.
   try{log({event:'contract_rule_check',...await migrateContractRule(db,{onProgress:log})})}
   catch(error){log({event:'contract_rule_check_failed',message:error.message,code:error.code})}
