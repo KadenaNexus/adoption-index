@@ -4,8 +4,8 @@ import type { PublicIndex } from '../db/store';
 import { proScore, publicScore } from '../lib/score-display';
 import { billingTerms } from '../lib/billing-terms';
 import { areaPath, linePath } from '../lib/chart-geometry';
-import { BASELINE_LEVEL, METRICS, METRICS_V1, DISPLAY_METRICS, baselineComparison, formatAmount, formatChange, formatCount, formatDay, formatHashrate, formatKda, formatRatio, formatUsd, ratioTone, type Change } from '../lib/metrics';
-import { HISTORY_RANGES, type AvailableRanges, type HistoryRangeId, type ProBreakdown, type ProData, type ProMetric } from '../lib/pro-data';
+import { BASELINE_LEVEL, METRICS, baselineComparison, formatAmount, formatChange, formatCount, formatDay, formatHashrate, formatKda, formatRatio, formatUsd, ratioTone, type Change } from '../lib/metrics';
+import { HISTORY_RANGES, breakdownCards, type AvailableRanges, type HistoryRangeId, type ProBreakdown, type ProData, type ProMetric } from '../lib/pro-data';
 import { getSessionToken } from '../lib/session';
 import ChartGrid from './chart-grid';
 import HistoryChart from './history-chart';
@@ -146,12 +146,11 @@ function describe(metric: ProMetric, breakdown: ProBreakdown): { value: string; 
 }
 
 function Breakdown({ breakdown }: { breakdown: ProBreakdown }) {
-  const specs = [...METRICS, ...METRICS_V1, ...DISPLAY_METRICS];
   return <><div className="metric-grid">
-    {[...breakdown.metrics, ...breakdown.display].map(metric => {
-      const spec = specs.find(m => m.id === metric.id)!, d = describe(metric, breakdown);
+    {breakdownCards(breakdown).map(({ metric, label, badge, scored }) => {
+      const d = describe(metric, breakdown);
       return <article className="metric-card" key={metric.id}>
-        <div className="metric-head"><h3 className="metric-label">{spec.label}</h3><span className="weight-badge" title={spec.weight ? 'Weight in the index' : 'Shown for reference; not part of the score'}>{spec.weight ? `${Math.round(spec.weight * 100)}%` : 'Not scored'}</span></div>
+        <div className="metric-head"><h3 className="metric-label">{label}</h3><span className="weight-badge" title={scored ? 'Weight in the index' : 'Shown for reference; not part of the score'}>{badge}</span></div>
         <p className="metric-value" title={d.title}>{d.value}</p>
         {d.approx && <p className="metric-approx" title={d.approx.title}>{d.approx.text}</p>}
         <div className="meter meter-baseline" role="img" aria-label={`${formatRatio(metric.ratio)} its baseline; the mark is the baseline`}><i className={`tone-${ratioTone(metric.ratio)}`} style={{ width: `${Math.min(100, metric.ratio * 50)}%` }}/></div>
