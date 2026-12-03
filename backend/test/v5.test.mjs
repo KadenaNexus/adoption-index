@@ -95,6 +95,8 @@ test('the v4 to v5 switch waits for account roles, changes only the account inpu
  const breakdown=await(await get('/metrics/breakdown',key)).json();
  assert.deepEqual(breakdown.metrics.map(m=>m.id).sort(),['accounts','contracts','hashrate','returning','tvl']);
  assert.deepEqual(breakdown.display.map(m=>m.id),['commits']);assert.equal(breakdown.filter.excludedAccounts,0);
+ // Adoption signals travel with the breakdown but are not part of the score.
+ assert.deepEqual(breakdown.signals,{day:breakdown.date,newAccounts:{value:0,previous:0},regularAccounts:{value:0,previous:0,minDays:3},concentration:{active:0,top:null}});
  const history=await(await get('/index/history?range=all',key)).json();assert.equal(history.series[0].date,RETURNING_FROM);
  const csv=(await exportCsv(db)).csv.split('\r\n');
  assert.ok(csv[0].startsWith('date,score,window_days,accounts_value,'));assert.ok(csv[1].startsWith(RETURNING_FROM+',45,'));

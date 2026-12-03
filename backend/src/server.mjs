@@ -11,6 +11,7 @@ import {resolveSession} from './auth.mjs';
 import {HttpError,readJson,send,siteContext,ipGroup} from './http.mjs';
 import {createMailer} from './mailer.mjs';
 import {exportCsv} from './export.mjs';
+import {adoptionSignals} from './signals.mjs';
 import {routes as accountRoutes} from './accounts-http.mjs';
 import {routes as billingRoutes} from './billing-http.mjs';
 export function historyRange(range,latestDay,window){
@@ -50,6 +51,7 @@ const PRO_PATHS=['/index/history','/metrics/breakdown','/export.csv'];
 /** Account routes that work without a session. Every other route needs one, and /admin/ routes need an admin. */
 export const PUBLIC_ROUTES=new Set(['POST /auth/request-link','POST /auth/verify','POST /auth/verify-code','POST /auth/logout','GET /billing/config','POST /reports']);
 export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg),now=()=>new Date()}={}){
+ let signalCache={day:null,value:null};
  const origins=new Set((process.env.CORS_ORIGINS??'https://kadena.ws').split(',').map(s=>s.trim()));
  const rates=new Map();
  const routes={...accountRoutes,...billingRoutes};
@@ -122,10 +124,14 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
     return send(response,200,{range,fromDay:selected.fromDay,throughDay:latest.day,availableRanges:{'30d':true,'90d':true,all:true,'1y':selected.availableDays>=365},scorePrecision:'one-decimal',baselineLevel:BASELINE_LEVEL,series:rows.map(({payload:p})=>({date:p.day,score:p.score,windowDays:p.windowDays,startupWindow:p.startupWindow})),...metadata});
    }
    const prior=(await pool.query(`SELECT payload FROM index_snapshots WHERE ${filter} AND day=$4`,[...bounds,addDays(latest.day,-7)])).rows[0]?.payload;
+   // Adoption signals sit beside the score and never change it; a failure leaves them out rather than the breakdown.
+   let signals=null;
+   try{signals=signalCache.day===latest.day?signalCache.value:await adoptionSignals(pool,{day:latest.day,collectionStart:COLLECTION_START});signalCache={day:latest.day,value:signals}}
+   catch(error){console.error(JSON.stringify({event:'signals_error',name:error.name,message:error.message}))}
    return send(response,200,{date:latest.day,score:latest.score,windowDays:latest.windowDays,baseline:publicBaseline(latest),metrics:Object.entries(latest.components).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.components[id]?.rawValue)})),tvlUsd:latest.tvlUsd,kdaUsd:latest.kdaUsd,registryVersion:latest.registryVersion,
     // v2: inputs shown but not weighted (developer activity), and what the activity filter left out that day.
     ...(latest.display?{display:Object.entries(latest.display).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.display?.[id]?.rawValue)}))}:{}),
-    ...(latest.filter?{filter:latest.filter}:{}),...metadata});
+    ...(latest.filter?{filter:latest.filter}:{}),...(signals?{signals}:{}),...metadata});
   }catch(error){console.error(JSON.stringify({event:'api_error',name:error.name}));send(response,503,{error:'temporarily_unavailable'});}
  });
 }

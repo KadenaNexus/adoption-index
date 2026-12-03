@@ -107,7 +107,7 @@ function LockedHistory() {
         <path d={areaPath(TEASER)} className="teaser-area"/><path d={linePath(TEASER)} className="teaser-line" vectorEffect="non-scaling-stroke"/>
       </svg></div></div>
     </div>
-    <LockOverlay title="Unlock Historical Data" text="See how adoption has evolved over 30 days, 90 days, and since collection began."/>
+    <LockOverlay title="Unlock Historical Data" text="See how activity has evolved over 30 days, 90 days, and since collection began."/>
   </div>;
 }
 
@@ -123,6 +123,20 @@ function LockedBreakdown() {
       </div>)}
     </div>
     <LockOverlay title="See the Breakdown" text="The 5 components behind today's index, updated daily."/>
+  </div>;
+}
+
+const ADVANCED_TEASER = ['New accounts', 'Regular accounts', 'Activity concentration', 'Developer activity'];
+function LockedAdvanced() {
+  return <div className="breakdown-locked">
+    <div className="metric-grid locked-content" aria-hidden="true">
+      {ADVANCED_TEASER.map(label => <div className="metric-card" key={label}>
+        <div className="metric-head"><span className="metric-label">{label}</span><span className="weight-badge">Not scored</span></div>
+        <span className="ghost-value"/>
+        <span className="ghost-caption"/>
+      </div>)}
+    </div>
+    <LockOverlay title="Go Deeper with Pro" text="New accounts, regular accounts and how widely activity is spread, beside the index and not scored."/>
   </div>;
 }
 
@@ -145,21 +159,56 @@ function describe(metric: ProMetric, breakdown: ProBreakdown): { value: string; 
   }
 }
 
+type Card = ReturnType<typeof breakdownCards>[number];
+function MetricCard({ card: { metric, label, badge, scored }, breakdown }: { card: Card; breakdown: ProBreakdown }) {
+  const d = describe(metric, breakdown);
+  return <article className="metric-card">
+    <div className="metric-head"><h3 className="metric-label">{label}</h3><span className="weight-badge" title={scored ? 'Weight in the index' : 'Shown for reference; not part of the score'}>{badge}</span></div>
+    <p className="metric-value" title={d.title}>{d.value}</p>
+    {d.approx && <p className="metric-approx" title={d.approx.title}>{d.approx.text}</p>}
+    <div className="meter meter-baseline" role="img" aria-label={`${formatRatio(metric.ratio)} its baseline; the mark is the baseline`}><i className={`tone-${ratioTone(metric.ratio)}`} style={{ width: `${Math.min(100, metric.ratio * 50)}%` }}/></div>
+    <p className="metric-caption">{d.parts.map((part, i) => <Fragment key={part}>{i ? ' · ' : ''}<span className="nowrap">{part}</span></Fragment>)}{d.wow && metric.weekOverWeek !== null && <> · <WeekChange change={formatChange(metric.weekOverWeek, 0)} suffix={d.wow}/></>}</p>
+    <ReportLink indicator={metric.id}/>
+  </article>;
+}
+
 function Breakdown({ breakdown }: { breakdown: ProBreakdown }) {
   return <><div className="metric-grid">
-    {breakdownCards(breakdown).map(({ metric, label, badge, scored }) => {
-      const d = describe(metric, breakdown);
-      return <article className="metric-card" key={metric.id}>
-        <div className="metric-head"><h3 className="metric-label">{label}</h3><span className="weight-badge" title={scored ? 'Weight in the index' : 'Shown for reference; not part of the score'}>{badge}</span></div>
-        <p className="metric-value" title={d.title}>{d.value}</p>
-        {d.approx && <p className="metric-approx" title={d.approx.title}>{d.approx.text}</p>}
-        <div className="meter meter-baseline" role="img" aria-label={`${formatRatio(metric.ratio)} its baseline; the mark is the baseline`}><i className={`tone-${ratioTone(metric.ratio)}`} style={{ width: `${Math.min(100, metric.ratio * 50)}%` }}/></div>
-        <p className="metric-caption">{d.parts.map((part, i) => <Fragment key={part}>{i ? ' · ' : ''}<span className="nowrap">{part}</span></Fragment>)}{d.wow && metric.weekOverWeek !== null && <> · <WeekChange change={formatChange(metric.weekOverWeek, 0)} suffix={d.wow}/></>}</p>
-        <ReportLink indicator={metric.id}/>
-      </article>;
-    })}
+    {breakdownCards(breakdown).filter(c => c.scored).map(card => <MetricCard key={card.metric.id} card={card} breakdown={breakdown}/>)}
   </div>
   {breakdown.filter && <FilterNote filter={breakdown.filter}/>}</>;
+}
+
+// A count this week against the week before, as a percentage; nothing when there was nothing to compare with.
+const weekPercent = (value: number, previous: number): number | null => previous > 0 ? (value / previous - 1) * 100 : null;
+function SignalCard({ label, value, title, parts, change }: { label: string; value: string; title: string; parts: ReactNode[]; change?: number | null }) {
+  return <article className="metric-card signal-card">
+    <div className="metric-head"><h3 className="metric-label">{label}</h3><span className="weight-badge" title="Shown for reference; not part of the score">Not scored</span></div>
+    <p className="metric-value" title={title}>{value}</p>
+    <p className="metric-caption">{parts.map((part, i) => <Fragment key={i}>{i ? ' · ' : ''}<span className="nowrap">{part}</span></Fragment>)}{change !== undefined && change !== null && <> · <WeekChange change={formatChange(change, 0)} suffix="WoW"/></>}</p>
+    <ReportLink/>
+  </article>;
+}
+
+// Measures that describe adoption and activity in more depth than the score, from the same filtered accounts. None of
+// them is part of the index.
+function AdvancedMetrics({ breakdown }: { breakdown: ProBreakdown }) {
+  const shown = breakdownCards(breakdown).filter(c => !c.scored), s = breakdown.signals;
+  const short = (account: string) => account.length > 22 ? `${account.slice(0, 12)}…${account.slice(-6)}` : account;
+  return <>
+    <p className="section-note">Shown for context and never part of the score. The account measures use the same accounts as the index, after the activity filter.</p>
+    <div className="metric-grid">
+      {s && <SignalCard label="New accounts" value={formatCount(s.newAccounts.value)} title="Accounts active in the last 7 days that had never appeared on chain before (since 29 June 2026)"
+        parts={['first seen in the last 7 days', `previous week ${formatCount(s.newAccounts.previous)}`]} change={weekPercent(s.newAccounts.value, s.newAccounts.previous)}/>}
+      {s && <SignalCard label="Regular accounts" value={formatCount(s.regularAccounts.value)} title={`Accounts active on at least ${s.regularAccounts.minDays} of the last 7 days`}
+        parts={[`active ${s.regularAccounts.minDays}+ of the last 7 days`, `previous week ${formatCount(s.regularAccounts.previous)}`]} change={weekPercent(s.regularAccounts.value, s.regularAccounts.previous)}/>}
+      {s && <SignalCard label="Activity concentration" value={s.concentration.top ? `${Math.round(s.concentration.top.share * 100)}%` : '—'}
+        title="Share of today's active accounts that dealt with one single account. Lower means activity is spread more widely."
+        parts={s.concentration.top ? [`of ${formatCount(s.concentration.active)} accounts today dealt with`, <code key="top" title={s.concentration.top.account}>{short(s.concentration.top.account)}</code>] : ['no transfers between accounts today']}/>}
+      {shown.map(card => <MetricCard key={card.metric.id} card={card} breakdown={breakdown}/>)}
+    </div>
+    {!s && <p className="section-note">New accounts, regular accounts and activity concentration are not available for this day.</p>}
+  </>;
 }
 
 // What the activity filter left out on the latest day, with each hub named, so the removal can be checked on chain.
@@ -194,7 +243,7 @@ function AboutIndex() {
       <li><strong>New contracts deployed</strong> (10%): new Pact modules in the last 7 days, each counted once however many chains it is deployed to.</li>
       <li><strong>Network hashrate</strong> (5%): the proof-of-work security behind all 20 chains.</li>
     </ul>
-    <p>Accounts whose only activity on a day was transfers with an account that dealt with 300 or more different accounts that day, such as deposit sweeps and trading bots, are left out. Developer activity on GitHub is shown beside the index but not scored.</p>
+    <p>Accounts whose only activity on a day was transfers with an account that dealt with 300 or more different accounts that day, such as deposit sweeps and trading bots, are left out. Developer activity on GitHub, new accounts, regular accounts and activity concentration are shown to subscribers beside the index but are not scored.</p>
     <p>Each signal is divided by its own fixed baseline from 29 June to 28 July 2026, weighted and added up. Activity equal to that baseline scores 50, double scores 100, and there is no upper limit. Baselines never move, so a reading of 60 always means about 20% more activity than the baseline month.</p>
     <p>A new reading is published every day after 00:00 UTC, once all five inputs pass coverage checks. Past days change only through a recorded correction, listed in the methodology. <Link href="/methodology">Read the full methodology</Link> for the formulas, the baseline values and how missing data is handled.</p>
     <p>The index is built by <a href="https://kadena.ws/">Kadena Nexus</a>, an independent community project. To watch the network itself, open the <a href="https://nodes.kadena.ws/">Kadena Network Monitor</a>; for background, see <a href="https://kadena.ws/community-edition/">What is Kadena Community Edition?</a></p>
@@ -211,7 +260,7 @@ export default function IndexView({ index, subscriber, notice }: { index: Public
   return <PageShell day={index.day} banner={notice}>
     <section className="hero">
       <h1>Kadena Community Edition Adoption Index</h1>
-      <p>One number that tells you if Kadena Community Edition is being adopted. Updated daily.</p>
+      <p>One daily number for how actively Kadena Community Edition is used, measured against its first month, with deeper adoption measures alongside.</p>
     </section>
     <ScoreCard index={index} subscriber={!!subscriber} precise={subscriber?.data && lastDay === index.day ? series[series.length - 1].score : null}/>
     <section className="section" aria-labelledby="trend-title">
@@ -224,6 +273,10 @@ export default function IndexView({ index, subscriber, notice }: { index: Public
       {/* Free visitors can't use links inside the blurred cards, so theirs sits under them. */}
       {!subscriber && <ReportLink/>}
     </section>
+    {(!subscriber || subscriber.data) && <section className="section" aria-labelledby="advanced-title">
+      <h2 id="advanced-title">Advanced: In-Depth Adoption and Activity Metrics (Non-Scored)</h2>
+      {subscriber?.data ? <AdvancedMetrics breakdown={subscriber.data.breakdown}/> : <LockedAdvanced/>}
+    </section>}
     {!subscriber && <AccessPanel/>}
     <AboutIndex/>
   </PageShell>;

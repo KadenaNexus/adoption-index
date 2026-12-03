@@ -21,7 +21,13 @@ export type ProHistory = { range: HistoryRangeId; fromDay: string; throughDay: s
 export type ProMetric = { id: MetricId; kind: 'average' | 'count' | 'window'; value: number; windowDays: number; baselineValue: number; baselineRule: 'observed' | 'minimum'; observedBaselineDailyMean: number; ratio: number; index: number; weight: number; contribution: number; weekOverWeek: number | null };
 /** v2: what the activity filter left out that day, and the hubs behind it. */
 export type ProFilter = { excludedAccounts: number; hubs: { account: string; accounts: number }[] };
-export type ProBreakdown = { date: string; metrics: ProMetric[]; display: ProMetric[]; filter: ProFilter | null; kdaUsd: number; protocolCount: number | null };
+/** Adoption and activity measures shown beside the index and never scored (computed from the same filtered accounts). */
+export type ProSignals = {
+  newAccounts: { value: number; previous: number };
+  regularAccounts: { value: number; previous: number; minDays: number };
+  concentration: { active: number; top: { account: string; accounts: number; share: number } | null };
+};
+export type ProBreakdown = { date: string; metrics: ProMetric[]; display: ProMetric[]; filter: ProFilter | null; signals: ProSignals | null; kdaUsd: number; protocolCount: number | null };
 export type ProData = { history: ProHistory; breakdown: ProBreakdown };
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -44,6 +50,16 @@ export function parseHistory(payload: unknown): ProHistory | null {
   // The shorter ranges always exist; 1Y needs the backend's explicit `true` (or a 1Y reply itself).
   const availableRanges: AvailableRanges = { '30d': true, '90d': true, all: true, '1y': range === '1y' || offered?.['1y'] === true };
   return { range, fromDay: p.fromDay, throughDay: p.throughDay, series, availableRanges };
+}
+
+const count = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0;
+/** Signals for the breakdown's own day, or null when absent or inconsistent (the rest of the breakdown still shows). */
+export function parseSignals(value: unknown, day: string): ProSignals | null {
+  const v = record(value), n = record(v?.newAccounts), r = record(v?.regularAccounts), c = record(v?.concentration), top = c?.top === null ? null : record(c?.top);
+  if (!v || v.day !== day || !n || !r || !c || !count(n.value) || !count(n.previous) || !count(r.value) || !count(r.previous) || !count(r.minDays) || !count(c.active)) return null;
+  if (c.top !== null && (!top || typeof top.account !== 'string' || !count(top.accounts) || Number(top.accounts) > Number(c.active) || !finite(top.share) || top.share < 0 || top.share > 1)) return null;
+  return { newAccounts: { value: n.value, previous: n.previous }, regularAccounts: { value: r.value, previous: r.previous, minDays: r.minDays },
+    concentration: { active: c.active, top: top ? { account: String(top.account), accounts: Number(top.accounts), share: Number(top.share) } : null } };
 }
 
 export function parseBreakdown(payload: unknown, protocolCount: number | null = null): ProBreakdown | null {
@@ -72,7 +88,7 @@ export function parseBreakdown(payload: unknown, protocolCount: number | null = 
   const f = record(p.filter), hubs = Array.isArray(f?.hubs) ? f.hubs.map(record) : null;
   const filter: ProFilter | null = f && Number.isInteger(f.excludedAccounts) && Number(f.excludedAccounts) >= 0 && hubs && hubs.every(h => h && typeof h.account === 'string' && Number.isInteger(h.accounts))
     ? { excludedAccounts: Number(f.excludedAccounts), hubs: hubs.map(h => ({ account: String(h!.account), accounts: Number(h!.accounts) })) } : null;
-  return { date: p.date, metrics, display, filter, kdaUsd: p.kdaUsd, protocolCount };
+  return { date: p.date, metrics, display, filter, signals: parseSignals(p.signals, p.date), kdaUsd: p.kdaUsd, protocolCount };
 }
 
 /**
