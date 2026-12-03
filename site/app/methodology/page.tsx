@@ -79,6 +79,15 @@ export default async function Methodology() {
       <p>A hub is an account that transferred with 300 or more different accounts on one UTC day, all chains together. Gas payments to the block’s miner are not counted as transfers. On that day, an account is left out of both account measures only when everything it did was transfers with hubs: it sent no transaction of its own and every counterparty was a hub. Anything else it did keeps it in.</p>
       <p>From 29 June to 30 November 2026 only three accounts ever reached 300: two that swept KDA from many deposit-style accounts in single days (up to 3,270 accounts on 6 to 10 September, and 885 on 20 November) and a trading bot that placed and withdrew orders for up to 1,454 accounts a day between 8 and 29 November. No exchange, DEX or other protocol came close. The Pro breakdown names each day’s hubs and how many accounts were left out.</p>
     </section>
+    <section id="advanced"><h2>Advanced metrics, not scored</h2>
+      <p>The index measures how much the network is used. Pro also shows measures that say more about adoption: who is new, who keeps coming back and how widely activity is spread. They are shown under “Advanced: In-Depth Adoption and Activity Metrics” and carry no weight in the score. Each uses the same accounts as the index, after the activity filter, and is computed from stored daily data for the latest published day.</p>
+      <ul>
+        <li><b>New accounts:</b> accounts active in the last 7 days that had never appeared on chain before, counting from 29 June 2026, with the same count for the week before.</li>
+        <li><b>Regular accounts:</b> accounts active on at least 3 of the last 7 days, with the same count for the week before.</li>
+        <li><b>Activity concentration:</b> on the latest day, the share of active accounts that dealt with one single account, and which account that was. A high share means one protocol or actor drove most of the day’s activity; a low share means activity is spread widely.</li>
+        <li><b>Developer activity:</b> human commits across kda-community repositories, described above.</li>
+      </ul>
+    </section>
     <section><h2>Reading the index</h2><div className="levels"><div><b>40</b><span>20% below baseline</span></div><div><b>50</b><span>Baseline activity</span></div><div><b>100</b><span>Double the baseline</span></div><div><b>150</b><span>Triple the baseline</span></div></div>
       <p>The score card states the position against the baseline, for example “12% above baseline”. There are no fixed bands and no ceiling. Changes are index points against exactly seven and thirty days earlier; unavailable comparisons show a dash. The contracts card shows a 7-day total against a 7-day baseline.</p>
     </section>

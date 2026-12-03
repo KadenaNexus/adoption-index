@@ -305,3 +305,18 @@ test('a v2 breakdown and history exactly as the backend builds them parse (devel
     series: series.map(p => ({ date: p.day, score: p.score, windowDays: p.windowDays, startupWindow: p.startupWindow })) };
   assert.equal(parseHistory(historyPayload)?.series.length, series.length);
 });
+
+test('advanced signals: parsed for the breakdown day; anything inconsistent drops only the signals, not the breakdown', () => {
+  const signals = { day: breakdown.date, newAccounts: { value: 41, previous: 30 }, regularAccounts: { value: 120, previous: 118, minDays: 3 },
+    concentration: { active: 300, top: { account: 'c:dex', accounts: 90, share: 0.3 } } };
+  assert.deepEqual(parseBreakdown({ ...breakdown, signals }).signals, { newAccounts: { value: 41, previous: 30 }, regularAccounts: { value: 120, previous: 118, minDays: 3 },
+    concentration: { active: 300, top: { account: 'c:dex', accounts: 90, share: 0.3 } } });
+  assert.equal(parseBreakdown({ ...breakdown, signals: { ...signals, concentration: { active: 0, top: null } } }).signals.concentration.top, null);
+  for (const bad of [{ ...signals, day: '2026-09-25' }, { ...signals, newAccounts: { value: -1, previous: 0 } }, { ...signals, regularAccounts: { value: 1.5, previous: 0, minDays: 3 } },
+    { ...signals, concentration: { active: 10, top: { account: 'c:dex', accounts: 11, share: 1.1 } } }, 'none']) {
+    const parsed = parseBreakdown({ ...breakdown, signals: bad });
+    assert.ok(parsed, 'the breakdown itself still parses');
+    assert.equal(parsed.signals, null);
+  }
+  assert.equal(parseBreakdown(breakdown).signals, null, 'absent before the backend sends them');
+});

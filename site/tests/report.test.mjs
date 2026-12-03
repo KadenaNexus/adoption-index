@@ -153,7 +153,7 @@ test('the link sits beside every indicator a visitor can read: the score card, e
   const view = source('app/index-view.tsx'), methodology = source('app/methodology/page.tsx'), link = source('app/report-link.tsx');
   const scoreCard = view.slice(view.indexOf('function ScoreCard'), view.indexOf('function LockOverlay'));
   assert.match(scoreCard, /<ReportLink indicator="index"\/>/);
-  const pro = view.slice(view.indexOf('function Breakdown'), view.indexOf('function AccessPanel'));
+  const pro = view.slice(view.indexOf('function MetricCard'), view.indexOf('function AccessPanel'));
   assert.match(pro, /<ReportLink indicator=\{metric\.id\}\/>/, 'one per Pro card');
   const locked = view.slice(view.indexOf('function LockedBreakdown'), view.indexOf('function describe'));
   assert.doesNotMatch(locked, /ReportLink/, 'not inside the blurred teaser, where nothing can be read or clicked');

@@ -420,3 +420,6 @@ textarea.field { min-height: 148px; resize: vertical; }
 .about-index a { color: var(--crimson-ink); text-decoration: underline; text-underline-offset: 2px; }
 .filter-note { margin-top: 14px; font-size: 0.9rem; color: var(--muted, inherit); line-height: 1.5; }
 .filter-note code { font-size: 0.85em; overflow-wrap: anywhere; }
+
+.section-note { margin-bottom: 14px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.metric-grid + .section-note { margin: 12px 0 0; }
