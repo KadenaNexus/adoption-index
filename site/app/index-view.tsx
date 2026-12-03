@@ -12,6 +12,8 @@ import HistoryChart from './history-chart';
 import LockIcon from './lock-icon';
 import PlanPicker from './plan-picker';
 import ReportLink from './report-link';
+import NewsBanner from './news-banner';
+import type { Headline } from '../lib/news';
 
 // Decided by the cookie alone (no backend call); pages that need the account itself ask the backend.
 export async function SiteHeader() {
@@ -252,12 +254,13 @@ function AboutIndex() {
 
 export type Subscriber = { data: ProData | null; range: HistoryRangeId; basePath: string };
 
-export default function IndexView({ index, subscriber, notice }: { index: PublicIndex; subscriber?: Subscriber; notice?: ReactNode }) {
+export default function IndexView({ index, subscriber, notice, news }: { index: PublicIndex; subscriber?: Subscriber; notice?: ReactNode; news?: Headline[] }) {
   const unavailable = <div className="pro-unavailable">Pro data could not be loaded just now. Please reload the page in a minute.</div>;
   const series = subscriber?.data?.history.series ?? [];
   const lastDay = series.length ? series[series.length - 1].date : null;
   const endLabel = index.state === 'ready' && lastDay === index.day ? 'Today' : lastDay ? formatDay(lastDay, false) : '';
   return <PageShell day={index.day} banner={notice}>
+    {news && news.length > 0 && <NewsBanner items={news}/>}
     <section className="hero">
       <h1>Kadena Community Edition Adoption Index</h1>
       <p>One daily number for how actively Kadena Community Edition is used, measured against its first month, with deeper adoption measures alongside.</p>
