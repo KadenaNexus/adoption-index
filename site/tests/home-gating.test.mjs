@@ -19,7 +19,7 @@ test('only a signed-in account with an active subscription is a subscriber', () 
 
 test('the home page makes its only Pro call after the subscriber check', () => {
   const page = source('app/page.tsx');
-  const gate = page.indexOf('if (!isSubscriber(state))'), freeReturn = page.indexOf('return <IndexView index={index} notice={notice}/>'), call = page.indexOf('getProData(');
+  const gate = page.indexOf('if (!isSubscriber(state))'), freeReturn = page.indexOf('return <IndexView index={index} notice={notice} news={lines(false)}/>'), call = page.indexOf('getProData(');
   assert.ok(gate > 0 && freeReturn > gate, 'free visitors return early');
   assert.equal(page.split('getProData(').length, 2, 'exactly one Pro call');
   assert.ok(call > freeReturn, 'the Pro call comes after the early return');
@@ -27,6 +27,7 @@ test('the home page makes its only Pro call after the subscriber check', () => {
   assert.ok(page.indexOf('subscriber=') > call);
   assert.match(page, /getProData\(requested, await getSessionToken\(\), await requestClientIp\(\)\)/, 'with the session and the visitor IP');
   assert.doesNotMatch(page, /backendFetch|backendResponse|\/index\/history|\/metrics\/breakdown/, 'no other Pro request');
+  assert.match(page, /headlines\(news, pro\)/, 'headlines come from the public news only');
 });
 
 test('shared components never fetch Pro data themselves', () => {

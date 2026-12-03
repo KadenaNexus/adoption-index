@@ -12,6 +12,7 @@ import {HttpError,readJson,send,siteContext,ipGroup} from './http.mjs';
 import {createMailer} from './mailer.mjs';
 import {exportCsv} from './export.mjs';
 import {adoptionSignals} from './signals.mjs';
+import {dailyNews} from './news.mjs';
 import {routes as accountRoutes} from './accounts-http.mjs';
 import {routes as billingRoutes} from './billing-http.mjs';
 export function historyRange(range,latestDay,window){
@@ -52,6 +53,13 @@ const PRO_PATHS=['/index/history','/metrics/breakdown','/export.csv'];
 export const PUBLIC_ROUTES=new Set(['POST /auth/request-link','POST /auth/verify','POST /auth/verify-code','POST /auth/logout','GET /billing/config','POST /reports']);
 export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg),now=()=>new Date()}={}){
  let signalCache={day:null,value:null};
+ // Adoption signals for one published day (they cannot change once the day is published), shared by the breakdown and
+ // the news. A failure gives null, so neither response depends on them.
+ const signalsFor=async day=>{
+  if(signalCache.day===day)return signalCache.value;
+  try{const value=await adoptionSignals(pool,{day,collectionStart:COLLECTION_START});signalCache={day,value};return value}
+  catch(error){console.error(JSON.stringify({event:'signals_error',name:error.name,message:error.message}));return null}
+ };
  const origins=new Set((process.env.CORS_ORIGINS??'https://kadena.ws').split(',').map(s=>s.trim()));
  const rates=new Map();
  const routes={...accountRoutes,...billingRoutes};
@@ -97,7 +105,7 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
     return send(response,200,{service:'ok',index:day===completedDay()?'current':day?'stale':'backfill_incomplete',throughDay:day,fromDay:window.fromDay,collectionStart:COLLECTION_START,initialHistoryDays:INITIAL_HISTORY_DAYS,summaryRetention:'permanent'});
    }
    if(url.pathname==='/protocols')return send(response,200,JSON.parse(await readFile(new URL('../config/protocol-registry.json',import.meta.url),'utf8')));
-   if(url.pathname!=='/index/today'&&!PRO_PATHS.includes(url.pathname))return send(response,404,{error:'not_found'});
+   if(!['/index/today','/news'].includes(url.pathname)&&!PRO_PATHS.includes(url.pathname))return send(response,404,{error:'not_found'});
    if(PRO_PATHS.includes(url.pathname)&&!await authorize(pool,request)){
     if(!site.siteOk)return send(response,401,{error:'valid_api_key_required'},{'WWW-Authenticate':'Bearer'});
     const session=site.sessionToken?await resolveSession(pool,site.sessionToken,{cfg,now:now()}):null;
@@ -116,6 +124,11 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
     const comparisons=(await pool.query(`SELECT payload FROM index_snapshots WHERE ${filter} AND day=ANY($4::date[])`,[...bounds,[addDays(latest.day,-7),addDays(latest.day,-30)]] )).rows.map(r=>r.payload);
     return send(response,200,{date:latest.day,score:Math.round(latest.score),scorePrecision:'whole-number',changes:changes(comparisons,latest),changeUnit:'index_points',state:latest.day===completedDay()?'current':'stale',updatedAt:current.updated_at,baseline:publicBaseline(latest),...metadata});
    }
+   // Public headlines for the site banner: which inputs moved notably, never the Pro figures themselves.
+   if(url.pathname==='/news'){
+    const prior=(await pool.query(`SELECT payload FROM index_snapshots WHERE ${filter} AND day=$4`,[...bounds,addDays(latest.day,-7)])).rows[0]?.payload??null;
+    return send(response,200,{date:latest.day,items:dailyNews({latest,prior,signals:await signalsFor(latest.day)}),methodVersion:latest.methodVersion,collectionStart:COLLECTION_START});
+   }
    if(url.pathname==='/index/history'){
     const range=url.searchParams.get('range')??'30d',selected=historyRange(range,latest.day,window);
     if(!selected)return send(response,400,{error:'invalid_range',allowed:['30d','90d','1y','all']});
@@ -125,9 +138,7 @@ export function createServer(pool,{cfg=accountsConfig(),mailer=createMailer(cfg)
    }
    const prior=(await pool.query(`SELECT payload FROM index_snapshots WHERE ${filter} AND day=$4`,[...bounds,addDays(latest.day,-7)])).rows[0]?.payload;
    // Adoption signals sit beside the score and never change it; a failure leaves them out rather than the breakdown.
-   let signals=null;
-   try{signals=signalCache.day===latest.day?signalCache.value:await adoptionSignals(pool,{day:latest.day,collectionStart:COLLECTION_START});signalCache={day:latest.day,value:signals}}
-   catch(error){console.error(JSON.stringify({event:'signals_error',name:error.name,message:error.message}))}
+   const signals=await signalsFor(latest.day);
    return send(response,200,{date:latest.day,score:latest.score,windowDays:latest.windowDays,baseline:publicBaseline(latest),metrics:Object.entries(latest.components).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.components[id]?.rawValue)})),tvlUsd:latest.tvlUsd,kdaUsd:latest.kdaUsd,registryVersion:latest.registryVersion,
     // v2: inputs shown but not weighted (developer activity), and what the activity filter left out that day.
     ...(latest.display?{display:Object.entries(latest.display).map(([id,c])=>({id,...c,weekOverWeek:weekOverWeek(c.rawValue,prior?.display?.[id]?.rawValue)}))}:{}),
