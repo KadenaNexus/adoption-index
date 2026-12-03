@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicSummary, publishedIndex } from '../lib/public-index.ts';
-import { getProData, parseBreakdown, parseHistory, rangeFrom } from '../lib/pro-data.ts';
+import { breakdownCards, getProData, parseBreakdown, parseHistory, rangeFrom } from '../lib/pro-data.ts';
 import { SITE_KEY, TOKEN, stubBackend } from './accounts-stub.mjs';
 import { areaPath, axisDays, nearestIndex, plotPoints, scaleFor, yFor } from '../lib/chart-geometry.ts';
 import { baselineComparison, formatChange, formatRatio, ratioTone } from '../lib/metrics.ts';
@@ -292,6 +292,13 @@ test('a v2 breakdown and history exactly as the backend builds them parse (devel
   assert.deepEqual(parsed.metrics.map(m => m.id), ['accounts', 'returning', 'tvl', 'contracts', 'hashrate']);
   assert.deepEqual(parsed.display.map(m => [m.id, m.weight, m.contribution]), [['commits', 0, 0]]);
   assert.deepEqual(parsed.filter, { excludedAccounts: 12, hubs: [{ account: 'k:sweep', accounts: 885 }] });
+  // The cards say exactly what the score uses: five weights totalling 100%, developer activity not scored.
+  const cards = breakdownCards(parsed);
+  assert.deepEqual(cards.map(c => [c.label, c.badge]), [['Active accounts', '42%'], ['Returning accounts', '28%'], ['TVL', '15%'], ['New contracts deployed', '10%'],
+    ['Network hashrate', '5%'], ['Developer activity', 'Not scored']]);
+  assert.equal(cards.filter(c => c.scored).reduce((sum, c) => sum + c.metric.weight, 0).toFixed(12), '1.000000000000');
+  const scored = cards.filter(c => c.scored).reduce((sum, c) => sum + c.metric.contribution, 0);
+  assert.equal(Math.round(scored * 10) / 10, latest.score, 'the scored contributions add up to the published score');
   // A weighted input still needs its contribution.
   assert.equal(parseBreakdown({ ...breakdownPayload, metrics: breakdownPayload.metrics.map(m => m.id === 'tvl' ? { ...m, contribution: undefined } : m) }), null);
   const historyPayload = { ...meta, baselineLevel: 50, range: 'all', fromDay: series[0].day, throughDay: latest.day,

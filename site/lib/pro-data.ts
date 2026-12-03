@@ -75,6 +75,17 @@ export function parseBreakdown(payload: unknown, protocolCount: number | null = 
   return { date: p.date, metrics, display, filter, kdaUsd: p.kdaUsd, protocolCount };
 }
 
+/**
+ * The cards of the Pro breakdown, in order: the weighted inputs of the payload's method, then the inputs shown for
+ * reference. The badge comes from the parsed weight, so a shown-only input can never carry a weight it does not have.
+ */
+export function breakdownCards(breakdown: ProBreakdown): { metric: ProMetric; label: string; badge: string; scored: boolean }[] {
+  const weighted = metricsFor(breakdown.metrics.map(m => m.id));
+  const card = (metric: ProMetric, list: readonly MetricSpec[]) => ({ metric, label: list.find(s => s.id === metric.id)!.label,
+    badge: metric.weight > 0 ? `${Math.round(metric.weight * 100)}%` : 'Not scored', scored: metric.weight > 0 });
+  return [...breakdown.metrics.map(m => card(m, weighted)), ...breakdown.display.map(m => card(m, DISPLAY_METRICS))];
+}
+
 // Registry entries are protocol components (Mercatus has pools and staking); ids share the protocol prefix.
 export function protocolCount(registry: unknown): number | null {
   const protocols = record(registry)?.protocols;
