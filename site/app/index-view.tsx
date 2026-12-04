@@ -206,7 +206,7 @@ function AdvancedMetrics({ breakdown }: { breakdown: ProBreakdown }) {
         parts={[`active ${s.regularAccounts.minDays}+ of the last 7 days`, `previous week ${formatCount(s.regularAccounts.previous)}`]} change={weekPercent(s.regularAccounts.value, s.regularAccounts.previous)}/>}
       {s && <SignalCard label="Activity concentration" value={s.concentration.top ? `${Math.round(s.concentration.top.share * 100)}%` : '—'}
         title="Share of today's active accounts that dealt with one single account. Lower means activity is spread more widely."
-        parts={s.concentration.top ? [`of ${formatCount(s.concentration.active)} accounts today dealt with`, <code key="top" title={s.concentration.top.account}>{short(s.concentration.top.account)}</code>] : ['no transfers between accounts today']}/>}
+        parts={s.concentration.top ? [`of ${formatCount(s.concentration.active)} accounts today dealt with`, <a key="top" className="account-link" href={`https://kadenascan.com/account/${encodeURIComponent(s.concentration.top.account)}`} target="_blank" rel="noopener noreferrer" title={`Open ${s.concentration.top.account} on KadenaScan`}><code>{short(s.concentration.top.account)}</code></a>] : ['no transfers between accounts today']}/>}
       {shown.map(card => <MetricCard key={card.metric.id} card={card} breakdown={breakdown}/>)}
     </div>
     {!s && <p className="section-note">New accounts, regular accounts and activity concentration are not available for this day.</p>}
