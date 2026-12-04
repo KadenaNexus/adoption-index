@@ -442,3 +442,5 @@ textarea.field { min-height: 148px; resize: vertical; }
   .ticker-line[aria-hidden] { display: none; }
   .ticker-item { white-space: normal; }
 }
+.account-link { color: var(--crimson-ink); text-decoration: underline; text-underline-offset: 2px; }
+.account-link code { color: inherit; }
