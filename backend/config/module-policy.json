@@ -1,5 +1,5 @@
 {
-  "version": "kce-growing-policy-4-2026-11-21",
+  "version": "kce-growing-policy-5-2026-12-06",
   "description": "Fixed collection start 2026-06-29 with permanent growing daily history. Only newly deployed identities since collection start are eligible. Suspicious names require exact source evidence; never exclude by name alone. Kept for every decision below: the signed successful deployment (command, signers, module code, output, source block and header) in the database table module_deployments.evidence, and the review record in source_evidence (source 'module-artifact-review').",
   "includedModules": [],
   "excludedModules": [
@@ -8,7 +8,8 @@
     "1:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
     "2:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
     "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test",
-    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test-3"
+    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test-3",
+    "2:free.rosen-test-token"
   ],
   "decisions": {
     "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST": {
@@ -84,6 +85,17 @@
       "verifiedAt": "2026-11-21T16:20:00.000Z",
       "reviewedBy": "Saudi.KDA",
       "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review), written when the decision is applied"
+    },
+    "2:free.rosen-test-token": {
+      "status": "excluded",
+      "reason": "A fixed-supply test token deployed to demonstrate a bridge wallet with small amounts; its module name and module documentation identify it as a test, not a product.",
+      "sourceRequestKey": "6l0ISmNDAluNbcVtUJWXQgBk4zBByyi7-rOKnYwD4B0",
+      "sourceHeight": "7461933",
+      "sourceBlockHash": "9UXn5Ij4yK92RcsFmvH4iB1eq-mOhDdDp6_qPiTHz0M",
+      "codeSha256": "7f712a0f6b48623c0d3a92552a5b980151ef66aa877e53882c0b16fa1db4b54b",
+      "sourceDocQuote": "Template values, replaced before deployment",
+      "verifiedAt": "2026-12-06T05:10:00.000Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
     }
   },
   "reviewNamePatterns": [
