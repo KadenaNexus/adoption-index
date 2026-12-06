@@ -1,6 +1,6 @@
 {
-  "version": "kce-growing-policy-5-2026-12-06",
-  "description": "Fixed collection start 2026-06-29 with permanent growing daily history. Only newly deployed identities since collection start are eligible. Suspicious names require exact source evidence; never exclude by name alone. Kept for every decision below: the signed successful deployment (command, signers, module code, output, source block and header) in the database table module_deployments.evidence, and the review record in source_evidence (source 'module-artifact-review').",
+  "version": "kce-growing-policy-6-2026-12-06",
+  "description": "Fixed collection start 2026-06-29 with permanent growing daily history. Only newly deployed identities since collection start are eligible. Since policy 6 (6 December 2026) names are not checked: every new module counts unless it is listed below. The modules listed below were reviewed and excluded earlier and stay excluded; never exclude by name alone. Kept for every decision below: the signed successful deployment (command, signers, module code, output, source block and header) in the database table module_deployments.evidence, and the review record in source_evidence (source 'module-artifact-review').",
   "includedModules": [],
   "excludedModules": [
     "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
@@ -98,8 +98,5 @@
       "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
     }
   },
-  "reviewNamePatterns": [
-    "(^|[._-])(test|tests|demo|mock|example|sandbox|hello)([._-]|$)",
-    "(^|[._-])(dev|development|bench|benchmark|benchmarks)([._-]|$)"
-  ]
+  "reviewNamePatterns": []
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {artifactStatus, evaluateArtifactPolicy, moduleArtifactPolicyReport, assertModuleArtifactPolicyCurrent, loadModulePolicy} from '../src/module-policy.mjs';
 import {windowFor,addDays} from '../src/window.mjs';
+process.env.KCE_MODULE_POLICY=new URL('./fixtures/module-policy-with-review.json',import.meta.url).pathname; // the review mechanism, tested with the pre-6-December patterns
 
 const policy = {version:'current', includedModules:['1:free.test-released'], excludedModules:['1:free.bench-fixture'], reviewNamePatterns:['(^|[._-])(test|bench)([._-]|$)']};
 const row = (name, artifact_status = 'included') => ({chain:1, name, height:'6471718', request_key:'retained-source-request', artifact_status, policy_version:'historical'});
@@ -121,4 +122,16 @@ test('applying reviewed decisions never touches rows that are not under review',
     throw new Error('no writes expected');
   }};
   assert.deepEqual(await applyReviewedModuleDecisions(db), []);
+});
+
+test('the live policy checks no names: a module called test or demo counts like any other, earlier reviewed exclusions stay', async () => {
+  const saved = process.env.KCE_MODULE_POLICY; delete process.env.KCE_MODULE_POLICY;
+  try {
+    const {policy} = await loadModulePolicy();
+    assert.deepEqual(policy.reviewNamePatterns, []);
+    for (const name of ['free.test-token', 'free.demo', 'n_abc.dev-bench']) assert.equal(artifactStatus(2, name, policy), 'included');
+    assert.equal(artifactStatus(2, 'free.rosen-test-token', policy), 'excluded', 'reviewed before the change');
+    assert.equal(artifactStatus(0, 'n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST', policy), 'excluded');
+    assert.equal(evaluateArtifactPolicy([row('free.test-token')], policy).passed, true, 'never waits for review');
+  } finally { process.env.KCE_MODULE_POLICY = saved; }
 });
