@@ -1,0 +1,105 @@
+{
+  "version": "fixture-with-review-patterns",
+  "description": "Test fixture: the policy as it was before 6 December 2026, when names matching test patterns waited for review. Keeps the review mechanism tested.",
+  "includedModules": [],
+  "excludedModules": [
+    "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
+    "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-launch-TEST",
+    "1:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
+    "2:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST",
+    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test",
+    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test-3",
+    "2:free.rosen-test-token"
+  ],
+  "decisions": {
+    "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST": {
+      "status": "excluded",
+      "reason": "The signed successful deployment explicitly identifies this module as a throwaway test copy in its module-level documentation.",
+      "sourceRequestKey": "JBpMz_aDp-xPJs2reAWWJk6a8yjDmSJsWf85Kgkv8EE",
+      "sourceHeight": "7184037",
+      "sourceBlockHash": "bD8KyDzEy-B2uZ_ytjuj7X50ItoU7vdSwYxmMSmXctU",
+      "codeSha256": "cbf0b4921c627b7fffeb420ada786c2315f8da193925588aba4ccd1bbc374eb1",
+      "retainedEvidenceSha256": "67519d23522e95f47c038aa83268a73d18594e21f762a39975616275da003c41",
+      "sourceDocQuote": "THROWAWAY TEST COPY (2026-08-29) \u2014 NOT the real SPT, holds no value, will be abandoned.",
+      "verifiedAt": "2026-09-27T16:19:52.921Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
+    },
+    "0:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-launch-TEST": {
+      "status": "excluded",
+      "reason": "The signed successful deployment explicitly identifies this module as a throwaway test copy in its module-level documentation.",
+      "sourceRequestKey": "v47eLgOm8oKHVanZFi3PMOcLw-_uw-B-WfW_OkgruKE",
+      "sourceHeight": "7184043",
+      "sourceBlockHash": "KLiTStFc5xZtehmePQkWw6_vhFNWV6Cb-8wVTuuLuMA",
+      "codeSha256": "363d7a43949859e805eb4d3c2507ff518ab7e8479bbef7b0e202166494c691e4",
+      "retainedEvidenceSha256": "1b7dba51d7f8f51a577f4d6ae3b9cab30bc1f1d23a005a79a9395e4f69571c10",
+      "sourceDocQuote": "THROWAWAY TEST COPY (2026-08-29) \u2014 NOT the real SPT, holds no value, will be abandoned.",
+      "verifiedAt": "2026-09-27T16:19:52.921Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
+    },
+    "1:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST": {
+      "status": "excluded",
+      "reason": "The signed successful deployment explicitly identifies this module as a throwaway test copy in its module-level documentation.",
+      "sourceRequestKey": "ifFJRMmQlAjKmD8PIYB0qgD7No8sdAd81KjkusiPeN0",
+      "sourceHeight": "7184316",
+      "sourceBlockHash": "AkzWF4Eqflko_ckasuh_Tmk6q5j8bO3rrLWmUfY9FaE",
+      "codeSha256": "cbf0b4921c627b7fffeb420ada786c2315f8da193925588aba4ccd1bbc374eb1",
+      "retainedEvidenceSha256": "92e69ce21c66cf742bb035747c834b1463c0a1e6c1f36ea86ed1e920fdc369d3",
+      "sourceDocQuote": "THROWAWAY TEST COPY (2026-08-29) \u2014 NOT the real SPT, holds no value, will be abandoned.",
+      "verifiedAt": "2026-09-27T16:19:52.921Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
+    },
+    "2:n_8dd4aff253ea2f5d2032d20fe63d166959050009.SPT-TEST": {
+      "status": "excluded",
+      "reason": "The signed successful deployment explicitly identifies this module as a throwaway test copy in its module-level documentation.",
+      "sourceRequestKey": "7gzKdIdasTnFAh_dp77zytN9wjfbhP2gd0rdkgUv5lU",
+      "sourceHeight": "7184359",
+      "sourceBlockHash": "4YvnWp6CbbImaRl7yBW3q6P8qiZWlr5s050YrSsir6E",
+      "codeSha256": "cbf0b4921c627b7fffeb420ada786c2315f8da193925588aba4ccd1bbc374eb1",
+      "retainedEvidenceSha256": "aa8eec4485508ad0c584bb98e9e5991e85abb11ef2031eeacb55aa4c499d7e01",
+      "sourceDocQuote": "THROWAWAY TEST COPY (2026-08-29) \u2014 NOT the real SPT, holds no value, will be abandoned.",
+      "verifiedAt": "2026-09-27T16:19:52.921Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
+    },
+    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test": {
+      "status": "excluded",
+      "reason": "The signed successful deployment is a TokenGo test token whose own metadata says it has no value (name \"Linx test\", symbol LXTEST, total supply 1000).",
+      "sourceRequestKey": "MEMPWHoZr2yXrut6BfbQjhVhTAEceAEWTWvflXlyOOk",
+      "sourceHeight": "7374762",
+      "sourceBlockHash": "22UxG9Lh3Dvo8eh9IhWb_DFSP6q-T85BsbaqxOCKBbk",
+      "codeSha256": "e2fa3f1216025511e30b188958433d28c36599c1df1c5ec16f2bbabe7cccf3ed",
+      "codeSha256Source": "describe-module on chain 2 (api.chainweb-community.org), 2026-11-09",
+      "sourceDocQuote": "\"description\": \"Linx Test token no value \"",
+      "verifiedAt": "2026-11-09T04:20:00.000Z",
+      "reviewedBy": "Saudi.KDA",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review), written when the decision is applied"
+    },
+    "2:n_f5d322747da08693718b6d25e48b087c58b40f8e.linx-test-3": {
+      "status": "excluded",
+      "reason": "The signed successful deployment is a TokenGo test token whose own metadata marks it as a test (name \"Linx test 3\", symbol LNB, description \"Testing\", total supply 1000000), from the same namespace as the excluded linx-test.",
+      "sourceRequestKey": "aN7JPLl6Vr8MbXVvFW0hCFvNleAIOVx_iOzGioiYxZg",
+      "sourceHeight": "7421436",
+      "sourceBlockHash": "qmd0t6praV4GcXGotFMioM0XWSDt44KiMOzwEco-wS8",
+      "codeSha256": "181ea82cffd8669dad9d5fc8ab161a5c31a13ec648ff23f602d242b132cc9cac",
+      "codeSha256Source": "describe-module on chain 2 (api.chainweb-community.org), 2026-11-21",
+      "sourceDocQuote": "\"description\": \"Testing \"",
+      "verifiedAt": "2026-11-21T16:20:00.000Z",
+      "reviewedBy": "Saudi.KDA",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review), written when the decision is applied"
+    },
+    "2:free.rosen-test-token": {
+      "status": "excluded",
+      "reason": "A fixed-supply test token deployed to demonstrate a bridge wallet with small amounts; its module name and module documentation identify it as a test, not a product.",
+      "sourceRequestKey": "6l0ISmNDAluNbcVtUJWXQgBk4zBByyi7-rOKnYwD4B0",
+      "sourceHeight": "7461933",
+      "sourceBlockHash": "9UXn5Ij4yK92RcsFmvH4iB1eq-mOhDdDp6_qPiTHz0M",
+      "codeSha256": "7f712a0f6b48623c0d3a92552a5b980151ef66aa877e53882c0b16fa1db4b54b",
+      "sourceDocQuote": "Template values, replaced before deployment",
+      "verifiedAt": "2026-12-06T05:10:00.000Z",
+      "retainedEvidence": "module_deployments.evidence; review record in source_evidence (module-artifact-review)"
+    }
+  },
+  "reviewNamePatterns": [
+    "(^|[._-])(test|tests|demo|mock|example|sandbox|hello)([._-]|$)",
+    "(^|[._-])(dev|development|bench|benchmark|benchmarks)([._-]|$)"
+  ]
+}

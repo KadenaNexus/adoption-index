@@ -61,7 +61,7 @@ export default async function Methodology() {
       </div>
       <div><h3><span>04</span> New contracts <b>10%</b></h3>
         <p>Unique new Pact modules over seven days. A contract is one namespace and module name: deploying the same module to several chains counts once, on the day of its first deployment. Upgrades and redeployments are stored separately; failed transactions and identified test artifacts are excluded.</p>
-        <p className="caveat">A module inventory immediately before collection began distinguishes existing modules from new ones; older transaction history is not collected. Unresolved identities and unreviewed test candidates prevent the affected data from being published.</p>
+        <p className="caveat">A module inventory immediately before collection began distinguishes existing modules from new ones; older transaction history is not collected. Every new module counts, whatever its name; a few earlier test modules that were reviewed and excluded stay excluded. Unresolved identities prevent the affected data from being published.</p>
         <ReportLink indicator="contracts"/>
       </div>
       <div><h3><span>05</span> Network hashrate <b>5%</b></h3>

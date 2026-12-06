@@ -5,6 +5,7 @@ import { artifactStatus, assertModuleIdentitiesReviewed, dailyChainMetrics, inde
 import { decodeBlock, pactCommandHash } from '../src/pact.mjs';
 import {FORK_HEIGHT,PREVIOUS_METHOD_VERSION as METHOD_VERSION,addDays,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {COLLECTION_START as FORK_DAY, INITIAL_HISTORY_DAYS, windowFor} from '../src/window.mjs';
+process.env.KCE_MODULE_POLICY=new URL('./fixtures/module-policy-with-review.json',import.meta.url).pathname; // the review mechanism, tested with the pre-6-December patterns
 
 const hash = value => createHash('sha256').update(String(value)).digest('base64url');
 const target = Buffer.alloc(32, 255).toString('base64url');

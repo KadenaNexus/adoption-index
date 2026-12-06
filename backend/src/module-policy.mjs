@@ -12,7 +12,8 @@ export function artifactStatus(chain, name, policy) {
 
 /** Read on every check: a long-running indexer may have loaded an older policy. */
 export async function loadModulePolicy() {
-  const source = await readFile(new URL('../config/module-policy.json', import.meta.url), 'utf8');
+  // KCE_MODULE_POLICY lets tests use a fixture; production always reads config/module-policy.json.
+  const source = await readFile(process.env.KCE_MODULE_POLICY ?? new URL('../config/module-policy.json', import.meta.url), 'utf8');
   const policy = JSON.parse(source);
   if (typeof policy.version !== 'string' || !policy.version ||
       ['includedModules', 'excludedModules', 'reviewNamePatterns'].some(key =>

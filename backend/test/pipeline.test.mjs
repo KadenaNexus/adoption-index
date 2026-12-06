@@ -3,6 +3,7 @@ import test from 'node:test';
 import { runJob, publishIndex, collectGithubHistory, compactTvlObservation, computeIndex, collectMetricRows, putObservation } from '../src/pipeline.mjs';
 import {addDays} from '../src/window.mjs';
 import {PREVIOUS_METHOD_VERSION as METHOD_VERSION,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
+process.env.KCE_MODULE_POLICY=new URL('./fixtures/module-policy-with-review.json',import.meta.url).pathname; // the review mechanism, tested with the pre-6-December patterns
 const collectionState={start_day:'2026-06-29',initial_history_days:90,method_version:METHOD_VERSION,history_policy:'growing-permanent'};
 const FIRST_DAY='2026-06-29',THROUGH_DAY='2026-09-26';
 

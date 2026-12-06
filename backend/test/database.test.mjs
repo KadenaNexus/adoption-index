@@ -15,6 +15,7 @@ import {createServer} from '../src/server.mjs';
 import {persistBlock,persistBlocks,dailyChainMetrics,rebaseChain,pruneRetention} from '../src/ingest.mjs';
 import {FORK_HEIGHT,PREVIOUS_METHOD_VERSION as METHOD_VERSION,calculateSeries as calculateSeriesForMethod,PREVIOUS_METHOD_VERSION as V1_METHOD} from '../src/scoring.mjs';
 import {windowFor,addDays,completedDay,COLLECTION_START} from '../src/window.mjs';
+process.env.KCE_MODULE_POLICY=new URL('./fixtures/module-policy-with-review.json',import.meta.url).pathname; // the review mechanism, tested with the pre-6-December patterns
 const calculateSeries=(rows,options={})=>calculateSeriesForMethod(rows,{method:V1_METHOD,...options});
 const stagedReport=(rows,options={})=>stagedReportForMethod(rows,{method:V1_METHOD,...options});
 const connection=process.env.TEST_DATABASE_URL;
