@@ -220,3 +220,13 @@ test('unsupported nested module forms surface explicitly while comments and stri
   assert.throws(() => parseModuleDeclarations({code: '(begin (module hidden ADMIN))', success: true}), /nested module/);
   assert.deepEqual(parseModuleDeclarations({code: '(format "(module inert ADMIN)" []) ; (module comment ADMIN)', success: true}), []);
 });
+
+test('a multi-line string whose continuation starts with an escaped quote does not end the string early', () => {
+  // Seen on mainnet chain 2, height 7493829 (Dec 15 2026): a successful deployment with this in a @doc string
+  // was read as unbalanced, and the daily job stopped.
+  const code = '(namespace "n_x")\n(module station GOV\n  @doc "PREFIX is UNSCOPED, \\\n         \\\\"(\\" + a name"\n  (defcap GOV () true)\n  (defun f () "(a.b.claim "))\n(n_x.station.f)';
+  const found = parseModuleDeclarations({ code, success: true, result: { status: 'success', data: 'ok' }, data: {}, chain: 2, requestKey: 'r'.repeat(43) });
+  assert.deepEqual(found.map(d => d.qualifiedName), ['n_x.station']);
+  // an ordinary escaped backslash before the closing quote still ends the string there
+  assert.deepEqual(parseModuleDeclarations({ code: '(module m G (defconst A "x\\\\") (defcap G () true))', success: true, result: { status: 'success', data: 'Loaded module m' }, data: {} }).map(d => d.literalName), ['m']);
+});

@@ -65,7 +65,17 @@ export function tokenizePact(code) {
       i++;
       let closed = false;
       while (i < code.length) {
-        if (code[i] === '\\') { i += 2; continue; }
+        if (code[i] === '\\') {
+          // A string gap (backslash, whitespace, backslash) continues the string on the next line. Its closing
+          // backslash is not an escape: in `\<newline>  \\"` the gap ends at the first backslash and `\"` follows.
+          if (i + 1 < code.length && /\s/.test(code[i + 1])) {
+            i++;
+            while (i < code.length && /\s/.test(code[i])) i++;
+            if (code[i] === '\\') i++;
+            continue;
+          }
+          i += 2; continue;
+        }
         if (code[i++] === '"') { closed = true; break; }
       }
       if (!closed) throw new Error('Unterminated Pact string');
