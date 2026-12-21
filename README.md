@@ -6,13 +6,15 @@ The score compares five inputs with one fixed baseline: their level over the fir
 
 | Input | Weight |
 |---|---:|
-| Active addresses | 30% |
-| New contracts | 25% |
-| TVL (named protocol registry, in KDA) | 20% |
-| Network hashrate | 15% |
-| GitHub commits (kda-community) | 10% |
+| Active accounts | 42% |
+| Returning accounts (active in both of the last two weeks) | 28% |
+| TVL (named protocol registry, in KDA) | 15% |
+| New contracts | 10% |
+| Network hashrate | 5% |
 
-`index = 50 × Σ weight × (current ÷ baseline)`, where current is the trailing 7-day average (addresses, TVL, hashrate) or 7-day count (contracts, commits). Count baselines below one event per day use one per day. Baselines never move and earlier scores are never restated. The full method is on the site at `/methodology`.
+GitHub commits (kda-community) are shown beside the index but no longer weighted. These are the version 2 weights; version 1 (active addresses 30%, new contracts 25%, TVL 20%, hashrate 15%, commits 10%) is kept in the code for comparison. Returning accounts need two full weeks, so version 2 scores start on 12 July 2026.
+
+`index = 50 × Σ weight × (current ÷ baseline)`, where current is the trailing 7-day average (active accounts, TVL, hashrate), the 7-day count (new contracts), or the two-week measure as it is (returning accounts). Count baselines below one event per day use one per day. Baselines never move and earlier scores are never restated. The full method is on the site at `/methodology`.
 
 ## Structure
 
